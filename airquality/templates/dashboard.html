@@ -209,7 +209,7 @@
             <h2 class="section-title"><i class="fa-solid fa-bell" aria-hidden="true"></i> Custom Alerts</h2>
         </div>
         {% if request.user.is_authenticated %}
-            <form id="alertRuleForm" style="display:grid; grid-template-columns:1fr 1fr 110px auto; gap:8px; margin-bottom:12px;">
+            <form id="alertRuleForm" class="alert-rule-form">
                 <div>
                     <label for="alertLocationSelect" class="muted">City</label>
                     <select id="alertLocationSelect" class="field-control"></select>

@@ -236,7 +236,8 @@
 
         const ctx = document.getElementById('forecastChart').getContext('2d');
         if (forecastChart) forecastChart.destroy();
-        forecastChart = new Chart(ctx, {
+        if (typeof Chart !== 'undefined') {
+            forecastChart = new Chart(ctx, {
             type: 'line',
             data: {
                 labels,
@@ -284,6 +285,7 @@
                 },
             },
         });
+        }
 
         // Render Model Comparison table.
         const tbody = document.getElementById('modelComparisonBody');
@@ -367,7 +369,8 @@
 
             const ctx = document.getElementById('historyChart').getContext('2d');
             if (historyChart) historyChart.destroy();
-            historyChart = new Chart(ctx, {
+            if (typeof Chart !== 'undefined') {
+                historyChart = new Chart(ctx, {
                 type: 'line',
                 data: {
                     labels,
@@ -388,6 +391,7 @@
                     maintainAspectRatio: false,
                 },
             });
+            }
         } catch (err) {
             console.error('History chart failed:', err);
         }
@@ -457,7 +461,8 @@
 
             const ctx = document.getElementById('compareChart').getContext('2d');
             if (compareChart) compareChart.destroy();
-            compareChart = new Chart(ctx, {
+            if (typeof Chart !== 'undefined') {
+                compareChart = new Chart(ctx, {
                 type: 'bar',
                 data: {
                     labels: cmp.map((r) => r.location.city),
@@ -482,6 +487,7 @@
                     scales: { y: { beginAtZero: true } },
                 },
             });
+            }
         } catch (err) {
             console.error('Comparison/map load failed:', err);
         }
@@ -517,10 +523,12 @@
         const rulesList = document.getElementById('alertRulesList');
         const eventsList = document.getElementById('alertEventsList');
         try {
-            const [rules, events] = await Promise.all([
+            const [rulesRes, eventsRes] = await Promise.allSettled([
                 fetchJson('/api/v1/alerts/rules'),
                 fetchJson('/api/v1/alerts/events?limit=15'),
             ]);
+            const rules = rulesRes.status === 'fulfilled' ? rulesRes.value : [];
+            const events = eventsRes.status === 'fulfilled' ? eventsRes.value : [];
             rulesList.innerHTML = rules.length
                 ? rules
                       .map(

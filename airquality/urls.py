@@ -8,4 +8,6 @@ urlpatterns = [
     path('predict/', views.predict, name='predict'),
     path('register/', views.register, name='register'),
     path('logout/', views.logout_view, name='logout'),
+    path('healthz', views.healthz, name='healthz'),
+    path('readyz', views.readyz, name='readyz'),
 ]

@@ -6,7 +6,12 @@ from django.conf import settings
 from django.contrib.auth import logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import UserCreationForm
+from django.core.cache import cache
+from django.db import connection
+from django.http import JsonResponse
 from django.shortcuts import redirect, render
+
+from .models import ModelVersion, MonitoringLocation
 
 
 @lru_cache(maxsize=1)
@@ -112,3 +117,48 @@ def predict(request):
 
 def custom_404(request, exception):
     return render(request, '404.html', status=404)
+
+
+def healthz(request):
+    """Lightweight liveness probe for container orchestrators."""
+    return JsonResponse({'status': 'alive'})
+
+
+def readyz(request):
+    """Readiness probe verifying database, cache, locations, and active ML model."""
+    db_ok = True
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT 1;')
+    except Exception:
+        db_ok = False
+
+    cache_ok = True
+    try:
+        cache.set('readyz_probe', '1', timeout=5)
+        cache_ok = cache.get('readyz_probe') == '1'
+    except Exception:
+        cache_ok = False
+
+    active_model = None
+    active_locations = 0
+    if db_ok:
+        active_locations = MonitoringLocation.objects.filter(is_active=True).count()
+        active_model = (
+            ModelVersion.objects.filter(is_active=True)
+            .order_by('-created_at')
+            .values_list('version_tag', flat=True)
+            .first()
+        )
+
+    status_code = 200 if db_ok else 503
+    return JsonResponse(
+        {
+            'status': 'ready' if db_ok else 'not_ready',
+            'database': 'ok' if db_ok else 'error',
+            'cache': 'ok' if cache_ok else 'degraded',
+            'active_locations': active_locations,
+            'active_model': active_model,
+        },
+        status=status_code,
+    )

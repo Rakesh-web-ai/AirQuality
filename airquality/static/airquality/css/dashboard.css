@@ -44,6 +44,7 @@ body {
     color: var(--text);
     line-height: 1.5;
     min-height: 100vh;
+    overflow-x: hidden;
 }
 
 a {
@@ -265,6 +266,14 @@ a:hover {
     border-radius: 16px;
     padding: 18px 20px;
     box-shadow: var(--shadow);
+    min-width: 0;
+}
+
+.alert-rule-form {
+    display: grid;
+    grid-template-columns: 1fr 1fr 110px auto;
+    gap: 8px;
+    margin-bottom: 12px;
 }
 
 .toolbar-row {
@@ -549,8 +558,18 @@ a:hover {
         align-items: flex-start;
     }
     .pollutant-grid,
-    .grid-3 {
+    .grid-3,
+    .alert-rule-form {
+        grid-template-columns: 1fr;
+    }
+    .pollutant-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .driver-row {
+        grid-template-columns: 1fr auto;
+    }
+    .driver-bar-track {
+        display: none;
     }
     .page-shell {
         padding: 14px;

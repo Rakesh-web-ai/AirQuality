@@ -5,6 +5,7 @@ Django settings for AirQualityProject project.
 import os
 import secrets
 import sys
+import tempfile
 from pathlib import Path
 
 import dj_database_url
@@ -33,7 +34,6 @@ if not SECRET_KEY:
         raise RuntimeError(
             'DJANGO_SECRET_KEY environment variable must be set in production.'
         )
-    # Ephemeral secret for local/test runs when .env is absent.
     SECRET_KEY = secrets.token_urlsafe(50)
 
 ALLOWED_HOSTS = [
@@ -41,6 +41,17 @@ ALLOWED_HOSTS = [
     for host in os.getenv('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1,testserver').split(',')
     if host.strip()
 ]
+
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv('CSRF_TRUSTED_ORIGINS', '').split(',')
+    if origin.strip()
+]
+
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    SESSION_COOKIE_SECURE = _env_bool('SESSION_COOKIE_SECURE', default=True)
+    CSRF_COOKIE_SECURE = _env_bool('CSRF_COOKIE_SECURE', default=True)
 
 
 # Application definition
@@ -57,6 +68,8 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
+    'airquality.logging_utils.RequestLoggingMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -102,6 +115,9 @@ else:
         'default': {
             'ENGINE': 'django.db.backends.sqlite3',
             'NAME': BASE_DIR / 'db.sqlite3',
+            'TEST': {
+                'NAME': Path(tempfile.gettempdir()) / 'airquality_pytest.sqlite3',
+            },
         }
     }
 
@@ -136,8 +152,18 @@ USE_TZ = True
 
 # Static files (CSS, JavaScript, Images)
 
-STATIC_URL = 'static/'
+STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
+STATIC_ROOT.mkdir(parents=True, exist_ok=True)
+WHITENOISE_USE_FINDERS = DEBUG or ('pytest' in sys.modules)
+STORAGES = {
+    'default': {
+        'BACKEND': 'django.core.files.storage.FileSystemStorage',
+    },
+    'staticfiles': {
+        'BACKEND': 'whitenoise.storage.CompressedStaticFilesStorage',
+    },
+}
 
 LOGIN_REDIRECT_URL = '/'
 LOGOUT_REDIRECT_URL = '/accounts/login/'
@@ -181,20 +207,32 @@ JWT_ACCESS_MINUTES = int(os.getenv('JWT_ACCESS_MINUTES', '60'))
 JWT_REFRESH_DAYS = int(os.getenv('JWT_REFRESH_DAYS', '7'))
 
 
-# Logging
+# Structured Logging
+
+LOG_FORMAT = os.getenv('LOG_FORMAT', 'text' if DEBUG else 'json').strip().lower()
+ACTIVE_FORMATTER = 'json' if LOG_FORMAT == 'json' else 'standard'
 
 LOGGING = {
     'version': 1,
     'disable_existing_loggers': False,
+    'filters': {
+        'request_id': {
+            '()': 'airquality.logging_utils.RequestIdFilter',
+        },
+    },
     'formatters': {
         'standard': {
-            'format': '%(asctime)s [%(levelname)s] %(name)s: %(message)s',
+            'format': '%(asctime)s [%(levelname)s] [req:%(request_id)s] %(name)s: %(message)s',
+        },
+        'json': {
+            '()': 'airquality.logging_utils.JsonFormatter',
         },
     },
     'handlers': {
         'console': {
             'class': 'logging.StreamHandler',
-            'formatter': 'standard',
+            'filters': ['request_id'],
+            'formatter': ACTIVE_FORMATTER,
         },
     },
     'loggers': {

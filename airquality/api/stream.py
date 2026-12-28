@@ -209,11 +209,13 @@ async def sse_observations_stream(request: HttpRequest) -> HttpResponse:
     async def event_generator() -> AsyncIterator[bytes]:
         sub = live_broker.subscribe({'observation'}, city_slug=city_slug)
         emitted = 0
+        is_wsgi = request.META.get('SERVER_SOFTWARE', '').startswith('WSGIServer')
+        effective_max = max_events if max_events is not None else (1 if is_wsgi else None)
         try:
             snapshot = await sync_to_async(_fetch_latest_snapshot)(city_slug, include_demo)
             yield format_sse('snapshot', {'count': len(snapshot), 'observations': snapshot}, event_id='snapshot-0')
             emitted += 1
-            if max_events is not None and emitted >= max_events:
+            if effective_max is not None and emitted >= effective_max:
                 return
 
             while True:
@@ -223,7 +225,7 @@ async def sse_observations_stream(request: HttpRequest) -> HttpResponse:
                         continue
                     yield format_sse(event['event'], event['data'], event_id=event['id'])
                     emitted += 1
-                    if max_events is not None and emitted >= max_events:
+                    if effective_max is not None and emitted >= effective_max:
                         return
                 except asyncio.TimeoutError:
                     yield b': keepalive\n\n'
@@ -250,11 +252,13 @@ async def sse_alerts_stream(request: HttpRequest) -> HttpResponse:
     async def event_generator() -> AsyncIterator[bytes]:
         sub = live_broker.subscribe({'alert'}, city_slug=city_slug, user_id=user.id)
         emitted = 0
+        is_wsgi = request.META.get('SERVER_SOFTWARE', '').startswith('WSGIServer')
+        effective_max = max_events if max_events is not None else (1 if is_wsgi else None)
         try:
             alerts = await sync_to_async(_fetch_recent_alerts)(user.id, city_slug)
             yield format_sse('snapshot', {'count': len(alerts), 'alerts': alerts}, event_id='alerts-0')
             emitted += 1
-            if max_events is not None and emitted >= max_events:
+            if effective_max is not None and emitted >= effective_max:
                 return
 
             while True:
@@ -262,7 +266,7 @@ async def sse_alerts_stream(request: HttpRequest) -> HttpResponse:
                     event = await asyncio.wait_for(sub.queue.get(), timeout=heartbeat_seconds)
                     yield format_sse(event['event'], event['data'], event_id=event['id'])
                     emitted += 1
-                    if max_events is not None and emitted >= max_events:
+                    if effective_max is not None and emitted >= effective_max:
                         return
                 except asyncio.TimeoutError:
                     yield b': keepalive\n\n'
