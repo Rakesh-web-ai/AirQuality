@@ -1,12 +1,20 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}Prediction Result | AirPulse AI{% endblock %}
 
 {% block content %}
-<section class="panel-card" style="max-width:960px; margin:16px auto;">
+<section class="panel-card reveal-section" style="max-width:960px; margin:16px auto;">
+    <div class="media-card-banner" style="height:130px;">
+        <img src="{% static 'airquality/images/hero-atmosphere.jpg' %}" alt="Atmospheric skyline horizon">
+        <div class="media-banner-overlay">
+            <span>Legacy Area-Type Classification Result</span>
+            <span class="demo-badge">Legacy Classification Output</span>
+        </div>
+    </div>
+
     <div class="text-center" style="text-align:center;">
-        <span class="demo-badge">Legacy Classification Output</span>
-        <h1 style="margin:10px 0 4px; font-size:2rem;">
+        <h1 style="margin:10px 0 4px; font-size:2.1rem;">
             {% if result == "Industrial" %}
                 <i class="fa-solid fa-industry" aria-hidden="true"></i> {{ result }}
             {% else %}

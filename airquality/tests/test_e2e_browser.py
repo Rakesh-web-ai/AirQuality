@@ -155,10 +155,11 @@ def test_e2e_dashboard_theme_assistant_alerts_and_classifier(live_server, settin
         page.click('#themeToggleBtn')
         assert page.evaluate("document.documentElement.getAttribute('data-theme')") == initial_theme
 
-        # 3. Switch city to Zurich via dropdown.
+        # 3. Switch city to Zurich via dropdown (wait for animated AQI gauge to settle).
         page.select_option('#citySelect', 'zurich')
         page.wait_for_function("document.getElementById('heroCityTitle').textContent.includes('Zurich')")
-        assert page.locator('#heroAqiScore').inner_text().strip() == '25'
+        page.wait_for_function("document.getElementById('heroAqiScore').textContent.trim() === '25'")
+        assert page.locator('#aqiRingProgress').is_visible()
 
         # 4. Ask Grounded AI Assistant both known and unknown questions.
         page.fill('#assistantQuestionInput', 'What is the current AQI in Delhi?')
@@ -171,10 +172,14 @@ def test_e2e_dashboard_theme_assistant_alerts_and_classifier(live_server, settin
         page.wait_for_function("document.getElementById('assistantResponse').textContent.includes('Paris')")
         assert 'Not In Stored Data' in page.locator('#assistantResponse').inner_text()
 
-        # 5. Sign in, create a custom alert rule, and verify preserved Area Classifier (/classifier/ -> /predict/).
+        # 5. Sign in (with password visibility toggle), create alert rule, and verify preserved classifier.
         page.goto(f'{live_server.url}/accounts/login/?next=/', wait_until='domcontentloaded')
         page.fill('#id_username', 'e2e_user')
         page.fill('#id_password', 'Str0ngE2EPass!99')
+        page.click('.password-toggle-btn')
+        assert page.get_attribute('#id_password', 'type') == 'text'
+        page.click('.password-toggle-btn')
+        assert page.get_attribute('#id_password', 'type') == 'password'
         page.click('button[type="submit"]')
         page.wait_for_selector('#alertRuleForm')
 

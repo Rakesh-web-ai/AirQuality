@@ -60,6 +60,9 @@ Evaluated on **21,840 real hourly observations** backfilled from Open-Meteo acro
 
 ## Screenshots
 
+### Professional Split-Glass Login with Atmospheric City Skyline
+![Split-screen frosted glass sign-in page with twilight city skyline](docs/screenshots/login-pro.png)
+
 ### Dark Mode Dashboard — Live CPCB AQI, Pollutants, Health Advisory & Outdoor Planner
 ![Dark mode dashboard showing Delhi CPCB AQI, pollutant cards, health advisory, and outdoor window planner](docs/screenshots/dashboard-dark-hero.png)
 

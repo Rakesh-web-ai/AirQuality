@@ -11,6 +11,7 @@
     let mapMarkers = [];
     let currentForecastPoints = [];
     let allLocations = [];
+    let aqiAnimFrame = null;
 
     function categoryBandClass(cat) {
         const key = (cat || '').toLowerCase().replace(/\s+/g, '-');
@@ -28,12 +29,12 @@
     function categoryColor(cat) {
         const key = (cat || '').toLowerCase();
         const colors = {
-            good: '#16a34a',
-            satisfactory: '#65a30d',
-            moderate: '#d97706',
-            poor: '#ea580c',
-            'very poor': '#dc2626',
-            severe: '#7f1d1d',
+            good: '#22c55e',
+            satisfactory: '#84cc16',
+            moderate: '#f59e0b',
+            poor: '#f97316',
+            'very poor': '#ef4444',
+            severe: '#b91c1c',
         };
         return colors[key] || '#64748b';
     }
@@ -57,6 +58,63 @@
         return div.innerHTML;
     }
 
+    function updateAqiGauge(scoreEl, aqiVal, category) {
+        const ring = document.getElementById('aqiRingProgress');
+        const circumference = 339.292;
+        if (aqiAnimFrame) {
+            cancelAnimationFrame(aqiAnimFrame);
+            aqiAnimFrame = null;
+        }
+
+        if (aqiVal === null || aqiVal === undefined || Number.isNaN(Number(aqiVal))) {
+            scoreEl.textContent = '--';
+            if (ring) {
+                ring.style.strokeDashoffset = String(circumference);
+                ring.style.stroke = '#64748b';
+            }
+            return;
+        }
+
+        const target = Math.max(0, Math.round(Number(aqiVal)));
+        const clampedRatio = Math.min(1, target / 500);
+        if (ring) {
+            ring.style.stroke = categoryColor(category);
+            ring.style.strokeDashoffset = String(circumference * (1 - clampedRatio));
+        }
+
+        const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (reduceMotion) {
+            scoreEl.textContent = String(target);
+            return;
+        }
+
+        const startVal = Number(scoreEl.textContent) || 0;
+        const duration = 220;
+        const startTime = performance.now();
+        function step(now) {
+            const t = Math.min(1, (now - startTime) / duration);
+            const eased = 1 - Math.pow(1 - t, 3);
+            const val = Math.round(startVal + (target - startVal) * eased);
+            scoreEl.textContent = String(t >= 1 ? target : val);
+            if (t < 1) {
+                aqiAnimFrame = requestAnimationFrame(step);
+            } else {
+                aqiAnimFrame = null;
+            }
+        }
+        aqiAnimFrame = requestAnimationFrame(step);
+    }
+
+    function attachSpotlightEffects() {
+        document.addEventListener('pointermove', (evt) => {
+            const card = evt.target.closest('.mini-stat');
+            if (!card) return;
+            const rect = card.getBoundingClientRect();
+            card.style.setProperty('--mx', `${evt.clientX - rect.left}px`);
+            card.style.setProperty('--my', `${evt.clientY - rect.top}px`);
+        });
+    }
+
     async function fetchJson(url, opts) {
         const res = await fetch(url, opts);
         if (!res.ok) {
@@ -77,23 +135,19 @@
         document.getElementById('heroCityTitle').textContent = `${loc.city}${loc.country ? ', ' + loc.country : ''}`;
 
         const demoTag = document.getElementById('heroDemoBadge');
-        if (obs && obs.is_demo) {
-            demoTag.style.display = 'inline-block';
-        } else {
-            demoTag.style.display = 'none';
-        }
+        demoTag.style.display = obs && obs.is_demo ? 'inline-block' : 'none';
 
         const scoreEl = document.getElementById('heroAqiScore');
         const catEl = document.getElementById('heroAqiCategory');
         const metaEl = document.getElementById('heroMeta');
 
         if (!obs) {
-            scoreEl.textContent = '--';
+            updateAqiGauge(scoreEl, null, '');
             catEl.textContent = 'No Data';
             catEl.className = 'aqi-badge band-unknown';
             metaEl.textContent = 'No observations stored yet for this location.';
         } else {
-            scoreEl.textContent = obs.cpcb_aqi != null ? obs.cpcb_aqi : '--';
+            updateAqiGauge(scoreEl, obs.cpcb_aqi, obs.cpcb_category);
             catEl.textContent = obs.cpcb_category || 'Insufficient Data';
             catEl.className = `aqi-badge ${categoryBandClass(obs.cpcb_category)}`;
             const basisLabel = obs.aqi_basis === 'rolling_24h_8h' ? 'CPCB 24h/8h Rolling' : 'Hourly Reading';
@@ -144,6 +198,12 @@
         }
 
         const out = bundle.best_time_outside || {};
+        const outBadge = document.getElementById('outdoorBannerBadge');
+        if (outBadge) {
+            outBadge.textContent = out.available && out.best_3h_window
+                ? `Best Window: ${out.best_3h_window.start_local.slice(11, 16)}–${out.best_3h_window.end_local.slice(11, 20)}`
+                : '24-Hour Outdoor Planner';
+        }
         const outBody = document.getElementById('bestTimeContent');
         if (!out.available) {
             outBody.innerHTML = `<p class="muted">${escapeHtml(out.reason || 'Forecast unavailable.')}</p>`;
@@ -238,56 +298,55 @@
         if (forecastChart) forecastChart.destroy();
         if (typeof Chart !== 'undefined') {
             forecastChart = new Chart(ctx, {
-            type: 'line',
-            data: {
-                labels,
-                datasets: [
-                    {
-                        label: 'Upper 90% CI',
-                        data: uppers,
-                        borderColor: 'rgba(56, 189, 248, 0.25)',
-                        backgroundColor: 'rgba(56, 189, 248, 0.12)',
-                        pointRadius: 0,
-                        fill: '+1',
-                        tension: 0.3,
-                    },
-                    {
-                        label: 'Lower 90% CI',
-                        data: lowers,
-                        borderColor: 'rgba(56, 189, 248, 0.25)',
-                        pointRadius: 0,
-                        fill: false,
-                        tension: 0.3,
-                    },
-                    {
-                        label: 'Predicted CPCB AQI',
-                        data: preds,
-                        borderColor: '#38bdf8',
-                        backgroundColor: '#38bdf8',
-                        borderWidth: 2.5,
-                        pointRadius: 3,
-                        tension: 0.3,
-                    },
-                ],
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                onClick: (_evt, elements) => {
-                    if (elements && elements.length) {
-                        const idx = elements[0].index;
-                        hourSelect.value = String(idx);
-                        renderShapDrivers(currentForecastPoints[idx]);
-                    }
+                type: 'line',
+                data: {
+                    labels,
+                    datasets: [
+                        {
+                            label: 'Upper 90% CI',
+                            data: uppers,
+                            borderColor: 'rgba(56, 189, 248, 0.25)',
+                            backgroundColor: 'rgba(56, 189, 248, 0.14)',
+                            pointRadius: 0,
+                            fill: '+1',
+                            tension: 0.3,
+                        },
+                        {
+                            label: 'Lower 90% CI',
+                            data: lowers,
+                            borderColor: 'rgba(56, 189, 248, 0.25)',
+                            pointRadius: 0,
+                            fill: false,
+                            tension: 0.3,
+                        },
+                        {
+                            label: 'Predicted CPCB AQI',
+                            data: preds,
+                            borderColor: '#38bdf8',
+                            backgroundColor: '#38bdf8',
+                            borderWidth: 2.5,
+                            pointRadius: 3,
+                            tension: 0.3,
+                        },
+                    ],
                 },
-                scales: {
-                    y: { beginAtZero: true },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    onClick: (_evt, elements) => {
+                        if (elements && elements.length) {
+                            const idx = elements[0].index;
+                            hourSelect.value = String(idx);
+                            renderShapDrivers(currentForecastPoints[idx]);
+                        }
+                    },
+                    scales: {
+                        y: { beginAtZero: true },
+                    },
                 },
-            },
-        });
+            });
         }
 
-        // Render Model Comparison table.
         const tbody = document.getElementById('modelComparisonBody');
         tbody.innerHTML = (fc.comparison_summary || [])
             .map(
@@ -303,7 +362,6 @@
             )
             .join('');
 
-        // Drift summary
         const driftEl = document.getElementById('driftStatusSummary');
         if (bundle.drift) {
             const d = bundle.drift;
@@ -371,26 +429,26 @@
             if (historyChart) historyChart.destroy();
             if (typeof Chart !== 'undefined') {
                 historyChart = new Chart(ctx, {
-                type: 'line',
-                data: {
-                    labels,
-                    datasets: [
-                        {
-                            label: `${historyMetric.toUpperCase()} (${granularity})`,
-                            data: values,
-                            borderColor: '#22c55e',
-                            backgroundColor: 'rgba(34, 197, 94, 0.14)',
-                            fill: true,
-                            pointRadius: rows.length > 60 ? 0 : 2.5,
-                            tension: 0.25,
-                        },
-                    ],
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                },
-            });
+                    type: 'line',
+                    data: {
+                        labels,
+                        datasets: [
+                            {
+                                label: `${historyMetric.toUpperCase()} (${granularity})`,
+                                data: values,
+                                borderColor: '#22c55e',
+                                backgroundColor: 'rgba(34, 197, 94, 0.14)',
+                                fill: true,
+                                pointRadius: rows.length > 60 ? 0 : 2.5,
+                                tension: 0.25,
+                            },
+                        ],
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                    },
+                });
             }
         } catch (err) {
             console.error('History chart failed:', err);
@@ -435,7 +493,6 @@
                 }
             }
 
-            // Comparison across checked cities.
             const checked = Array.from(document.querySelectorAll('.compare-city-cb:checked')).map((el) => el.value);
             const slugs = checked.length ? checked : allLocations.slice(0, 5).map((l) => l.slug);
             const cmp = await fetchJson(`/api/v1/observations/compare?cities=${encodeURIComponent(slugs.join(','))}&include_demo=${includeDemo}`);
@@ -463,30 +520,30 @@
             if (compareChart) compareChart.destroy();
             if (typeof Chart !== 'undefined') {
                 compareChart = new Chart(ctx, {
-                type: 'bar',
-                data: {
-                    labels: cmp.map((r) => r.location.city),
-                    datasets: [
-                        {
-                            label: 'Latest CPCB AQI',
-                            data: cmp.map((r) => (r.latest ? r.latest.cpcb_aqi : 0)),
-                            backgroundColor: cmp.map((r) => categoryColor(r.latest ? r.latest.cpcb_category : '')),
-                            borderRadius: 6,
-                        },
-                        {
-                            label: '24h Avg AQI',
-                            data: cmp.map((r) => r.avg_aqi_24h || 0),
-                            backgroundColor: 'rgba(148, 163, 184, 0.45)',
-                            borderRadius: 6,
-                        },
-                    ],
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    scales: { y: { beginAtZero: true } },
-                },
-            });
+                    type: 'bar',
+                    data: {
+                        labels: cmp.map((r) => r.location.city),
+                        datasets: [
+                            {
+                                label: 'Latest CPCB AQI',
+                                data: cmp.map((r) => (r.latest ? r.latest.cpcb_aqi : 0)),
+                                backgroundColor: cmp.map((r) => categoryColor(r.latest ? r.latest.cpcb_category : '')),
+                                borderRadius: 6,
+                            },
+                            {
+                                label: '24h Avg AQI',
+                                data: cmp.map((r) => r.avg_aqi_24h || 0),
+                                backgroundColor: 'rgba(148, 163, 184, 0.45)',
+                                borderRadius: 6,
+                            },
+                        ],
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: { y: { beginAtZero: true } },
+                    },
+                });
             }
         } catch (err) {
             console.error('Comparison/map load failed:', err);
@@ -657,6 +714,7 @@
     }
 
     async function init() {
+        attachSpotlightEffects();
         try {
             allLocations = await fetchJson(`/api/v1/locations?include_demo=${includeDemo}`);
         } catch (_) {

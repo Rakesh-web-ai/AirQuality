@@ -1,9 +1,18 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}Area Classifier | AirPulse AI{% endblock %}
 
 {% block content %}
-<section class="panel-card" style="max-width:860px; margin:16px auto;">
+<section class="panel-card reveal-section" style="max-width:880px; margin:16px auto;">
+    <div class="media-card-banner" style="height:145px;">
+        <img src="{% static 'airquality/images/sensor-station.jpg' %}" alt="Ambient air quality monitoring sensors">
+        <div class="media-banner-overlay">
+            <span>Zone Classification Telemetry</span>
+            <span class="demo-badge">Legacy Classifier</span>
+        </div>
+    </div>
+
     <div class="section-header">
         <div>
             <h1 class="section-title" style="font-size:1.5rem;">
@@ -14,7 +23,6 @@
                 Predict whether a pollutant profile matches an <strong>Industrial</strong> or <strong>Residential</strong> zone using the legacy Random Forest classifier.
             </p>
         </div>
-        <span class="demo-badge">Legacy Classifier</span>
     </div>
 
     {% if error %}

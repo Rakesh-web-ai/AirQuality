@@ -1,9 +1,17 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}404 | Page Not Found{% endblock %}
 
 {% block content %}
-<section class="panel-card auth-card" style="text-align:center;">
+<section class="panel-card auth-card reveal-section" style="text-align:center;">
+    <div class="media-card-banner" style="height:120px;">
+        <img src="{% static 'airquality/images/hero-atmosphere.jpg' %}" alt="Atmospheric skyline">
+        <div class="media-banner-overlay">
+            <span>Navigation Notice</span>
+            <span>HTTP 404</span>
+        </div>
+    </div>
     <h1 style="font-size:3rem; margin:0;">404</h1>
     <p class="muted" style="margin:10px 0 20px;">The requested page could not be found.</p>
     <a href="/" class="btn-ui btn-ui-primary">Return to Dashboard</a>
