@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+
+    <title>Prediction Result</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+
+    <!-- Font Awesome -->
+    <link rel="stylesheet"
+    href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <!-- Animate CSS -->
+    <link rel="stylesheet"
+    href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css"/>
+
+    <!-- Chart JS -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+
+        body{
+
+            background-image:url('https://images.unsplash.com/photo-1506744038136-46273834b3fb');
+
+            background-size:cover;
+
+            background-repeat:no-repeat;
+
+            min-height:100vh;
+
+            color:white;
+        }
+
+        .result-card{
+
+            background:rgba(0,0,0,0.80);
+
+            border-radius:25px;
+
+            color:white;
+        }
+
+        .prediction-text{
+
+            font-size:50px;
+
+            font-weight:bold;
+        }
+
+        .city-text{
+
+            font-size:28px;
+
+            color:#ffc107;
+        }
+
+        canvas{
+
+            background:white;
+
+            border-radius:15px;
+
+            padding:15px;
+        }
+
+        .pollution-card{
+
+            border-radius:18px;
+
+            transition:0.3s;
+        }
+
+        .pollution-card:hover{
+
+            transform:scale(1.05);
+        }
+
+    </style>
+
+</head>
+
+<body>
+
+<div class="container py-5">
+
+    <div class="card result-card shadow-lg p-5 animate__animated animate__fadeInUp">
+
+        <!-- Title -->
+
+        <h1 class="text-center text-success mb-4">
+
+            <i class="fa-solid fa-leaf"></i>
+
+            Prediction Result
+
+        </h1>
+
+        <!-- Prediction Result -->
+
+        <div class="text-center">
+
+            {% if result == "Industrial" %}
+
+                <h2 class="prediction-text text-danger">
+
+                    <i class="fa-solid fa-industry"></i>
+
+                    {{ result }}
+
+                </h2>
+
+            {% else %}
+
+                <h2 class="prediction-text text-info">
+
+                    <i class="fa-solid fa-house"></i>
+
+                    {{ result }}
+
+                </h2>
+
+            {% endif %}
+
+            <!-- City Name -->
+
+            <h4 class="city-text mt-3">
+
+                <i class="fa-solid fa-location-dot"></i>
+
+                City : {{ city }}
+
+            </h4>
+
+        </div>
+
+        <hr class="my-5">
+
+        <!-- Accuracy Table -->
+
+        <h3 class="mb-4">
+
+            <i class="fa-solid fa-chart-column"></i>
+
+            Model Accuracies
+
+        </h3>
+
+        <ul class="list-group mb-5">
+
+            {% for key, value in accuracies.items %}
+
+            <li class="list-group-item d-flex justify-content-between align-items-center">
+
+                <strong>{{ key }}</strong>
+
+                <span class="badge bg-primary rounded-pill">
+
+                    {{ value }}
+
+                </span>
+
+            </li>
+
+            {% endfor %}
+
+        </ul>
+
+        <!-- Accuracy Chart -->
+
+        <div class="mb-5">
+
+            <canvas id="accuracyChart"></canvas>
+
+        </div>
+
+        <!-- Pollution Analysis -->
+
+        <h3 class="mb-4">
+
+            <i class="fa-solid fa-smog"></i>
+
+            Pollution Analysis
+
+        </h3>
+
+        <div class="row g-4 text-center">
+
+            <!-- CO -->
+
+            <div class="col-md-2">
+
+                <div class="card pollution-card p-3 bg-danger text-white shadow">
+
+                    <h5>CO</h5>
+
+                    <h4>{{ pollution_data.CO }}</h4>
+
+                </div>
+
+            </div>
+
+            <!-- NO2 -->
+
+            <div class="col-md-2">
+
+                <div class="card pollution-card p-3 bg-warning text-dark shadow">
+
+                    <h5>NO2</h5>
+
+                    <h4>{{ pollution_data.NO2 }}</h4>
+
+                </div>
+
+            </div>
+
+            <!-- SO2 -->
+
+            <div class="col-md-2">
+
+                <div class="card pollution-card p-3 bg-info text-white shadow">
+
+                    <h5>SO2</h5>
+
+                    <h4>{{ pollution_data.SO2 }}</h4>
+
+                </div>
+
+            </div>
+
+            <!-- O3 -->
+
+            <div class="col-md-2">
+
+                <div class="card pollution-card p-3 bg-primary text-white shadow">
+
+                    <h5>O3</h5>
+
+                    <h4>{{ pollution_data.O3 }}</h4>
+
+                </div>
+
+            </div>
+
+            <!-- PM2.5 -->
+
+            <div class="col-md-2">
+
+                <div class="card pollution-card p-3 bg-success text-white shadow">
+
+                    <h5>PM2.5</h5>
+
+                    <h4>{{ pollution_data.PM2.5 }}</h4>
+
+                </div>
+
+            </div>
+
+            <!-- PM10 -->
+
+            <div class="col-md-2">
+
+                <div class="card pollution-card p-3 bg-secondary text-white shadow">
+
+                    <h5>PM10</h5>
+
+                    <h4>{{ pollution_data.PM10 }}</h4>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <!-- Buttons -->
+
+        <div class="text-center mt-5">
+
+            <a href="/" class="btn btn-lg btn-primary me-3">
+
+                <i class="fa-solid fa-rotate-left"></i>
+
+                Predict Again
+
+            </a>
+
+            <a href="/logout/" class="btn btn-lg btn-danger">
+
+                <i class="fa-solid fa-right-from-bracket"></i>
+
+                Logout
+
+            </a>
+
+        </div>
+
+    </div>
+
+</div>
+
+<!-- Chart Script -->
+
+<script>
+
+const ctx = document.getElementById('accuracyChart');
+
+new Chart(ctx, {
+
+    type: 'bar',
+
+    data: {
+
+        labels: [
+
+            'Logistic Regression',
+
+            'Decision Tree',
+
+            'Random Forest',
+
+            'SVM'
+        ],
+
+        datasets: [{
+
+            label: 'Accuracy %',
+
+            data: [97.32, 98.29, 98.90, 97.90],
+
+            backgroundColor: [
+
+                '#0d6efd',
+
+                '#198754',
+
+                '#dc3545',
+
+                '#ffc107'
+            ],
+
+            borderWidth: 2
+        }]
+    },
+
+    options: {
+
+        responsive: true,
+
+        plugins: {
+
+            legend: {
+
+                display: true
+            }
+        },
+
+        scales: {
+
+            y: {
+
+                beginAtZero: false,
+
+                min: 90,
+
+                max: 100
+            }
+        }
+    }
+});
+
+</script>
+
+</body>
+</html>
