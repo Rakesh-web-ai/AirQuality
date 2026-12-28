@@ -8,10 +8,36 @@
     let historyChart = null;
     let compareChart = null;
     let leafletMap = null;
+    let mapTileLayer = null;
+    let mapVectorLayer = null;
     let mapMarkers = [];
     let currentForecastPoints = [];
     let allLocations = [];
     let aqiAnimFrame = null;
+
+    const WORLD_CONTINENTS = [
+        // North America
+        [[70,-165],[68,-140],[62,-136],[54,-130],[48,-125],[33,-117],[23,-106],[15,-92],[10,-84],[18,-88],[21,-87],[26,-81],[31,-81],[39,-75],[44,-67],[47,-53],[58,-64],[64,-78],[70,-95],[70,-165]],
+        // South America
+        [[11,-74],[10,-62],[4,-52],[-5,-35],[-13,-38],[-23,-42],[-34,-53],[-42,-64],[-54,-69],[-52,-74],[-40,-73],[-24,-70],[-12,-77],[-2,-80],[5,-77],[11,-74]],
+        // Europe
+        [[36,-9],[43,-9],[44,-2],[48,-4],[51,2],[55,8],[60,5],[65,11],[71,26],[69,33],[60,30],[54,20],[47,16],[44,12],[40,18],[38,24],[41,29],[45,29],[46,35],[50,40],[45,40],[38,15],[37,-2],[36,-9]],
+        // Africa
+        [[35,-6],[37,10],[32,15],[31,32],[21,37],[12,44],[11,51],[2,45],[-11,40],[-26,33],[-34,19],[-28,16],[-17,12],[-6,12],[4,9],[5,-4],[11,-16],[21,-17],[35,-6]],
+        // Asia + India
+        [[41,29],[42,42],[50,52],[58,60],[68,68],[73,105],[70,140],[66,170],[60,164],[52,141],[43,131],[39,122],[31,122],[22,114],[16,108],[9,105],[2,103],[8,98],[16,96],[22,91],[19,85],[8,77],[20,72],[24,68],[25,62],[27,56],[30,48],[34,36],[41,29]],
+        // UK & Ireland
+        [[50,-5],[58,-6],[58,-2],[51,1],[50,-5]],
+        // Japan
+        [[31,130],[35,136],[41,141],[45,142],[43,145],[36,140],[33,134],[31,130]],
+        // Maritime SE Asia / Sumatra & Borneo & Java (compact)
+        [[5,95],[-6,105],[-8,114],[-5,115],[1,103],[5,95]],
+        [[6,116],[1,118],[-3,115],[-2,110],[3,112],[6,116]],
+        // Australia
+        [[-12,130],[-14,136],[-18,146],[-28,153],[-38,147],[-35,136],[-32,126],[-34,115],[-22,114],[-14,126],[-12,130]],
+        // Greenland
+        [[60,-44],[68,-53],[78,-68],[82,-35],[75,-20],[66,-36],[60,-44]]
+    ];
 
     function categoryBandClass(cat) {
         const key = (cat || '').toLowerCase().replace(/\s+/g, '-');
@@ -490,7 +516,134 @@
         }
     }
 
+    function currentTheme() {
+        return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+    }
+
+    function applyMapVectorStyle() {
+        if (!mapVectorLayer) return;
+        const isLight = currentTheme() === 'light';
+        const style = isLight
+            ? { color: '#94a3b8', weight: 1, fillColor: '#e2e8f0', fillOpacity: 0.92 }
+            : { color: '#334155', weight: 1, fillColor: '#1e293b', fillOpacity: 0.95 };
+        mapVectorLayer.eachLayer((layer) => {
+            if (typeof layer.setStyle === 'function') layer.setStyle(style);
+        });
+    }
+
+    function attachBasemapTiles() {
+        if (!leafletMap || typeof L === 'undefined') return;
+        if (mapTileLayer) {
+            leafletMap.removeLayer(mapTileLayer);
+            mapTileLayer = null;
+        }
+        const statusEl = document.getElementById('mapStatusNote');
+        let osmErrors = 0;
+        let fallbackLayer = null;
+
+        const osmLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; OpenStreetMap contributors',
+            maxZoom: 18,
+        });
+
+        osmLayer.on('tileerror', () => {
+            osmErrors += 1;
+            if (osmErrors === 3 && !fallbackLayer && leafletMap && mapTileLayer === osmLayer) {
+                leafletMap.removeLayer(osmLayer);
+                let esriErrors = 0;
+                fallbackLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+                    attribution: 'Tiles &copy; Esri',
+                    maxZoom: 18,
+                });
+                fallbackLayer.on('tileerror', () => {
+                    esriErrors += 1;
+                    if (esriErrors >= 3 && statusEl) {
+                        statusEl.textContent = 'Vector Map Active (click marker to switch city)';
+                    }
+                });
+                fallbackLayer.addTo(leafletMap);
+                mapTileLayer = fallbackLayer;
+            }
+        });
+
+        osmLayer.addTo(leafletMap);
+        mapTileLayer = osmLayer;
+    }
+
+    function ensureLeafletMap() {
+        const container = document.getElementById('aqMap');
+        if (!container) return false;
+        if (typeof L === 'undefined') {
+            const statusEl = document.getElementById('mapStatusNote');
+            if (statusEl) statusEl.textContent = 'Interactive Fallback Map';
+            container.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;padding:20px;text-align:center;" class="muted">Map script failed to load. Please refresh the page.</div>';
+            return false;
+        }
+        if (!leafletMap) {
+            leafletMap = L.map(container, { worldCopyJump: true }).setView([25.0, 42.0], 2);
+            const fallbackPane = leafletMap.createPane('vectorFallbackPane');
+            fallbackPane.style.zIndex = '150';
+            fallbackPane.style.pointerEvents = 'none';
+            mapVectorLayer = L.layerGroup(
+                WORLD_CONTINENTS.map((ring) => L.polygon(ring, { pane: 'vectorFallbackPane', interactive: false }))
+            ).addTo(leafletMap);
+            applyMapVectorStyle();
+            attachBasemapTiles();
+
+            const refreshSize = () => {
+                if (leafletMap) leafletMap.invalidateSize(false);
+            };
+            requestAnimationFrame(refreshSize);
+            setTimeout(refreshSize, 250);
+            setTimeout(refreshSize, 700);
+            if (typeof ResizeObserver !== 'undefined') {
+                new ResizeObserver(refreshSize).observe(container);
+            }
+            const trendSection = document.getElementById('sec-trends');
+            if (trendSection) {
+                trendSection.addEventListener('animationend', refreshSize);
+            }
+            const themeObserver = new MutationObserver(() => {
+                applyMapVectorStyle();
+                refreshSize();
+            });
+            themeObserver.observe(document.documentElement, {
+                attributes: true,
+                attributeFilter: ['data-theme'],
+            });
+        }
+        return true;
+    }
+
+    function renderMapMarkers(latestBySlug) {
+        if (!ensureLeafletMap()) return;
+        mapMarkers.forEach((m) => m.remove());
+        mapMarkers = [];
+        for (const loc of allLocations) {
+            const obs = latestBySlug ? latestBySlug[loc.slug] : null;
+            const aqi = obs && obs.cpcb_aqi != null ? obs.cpcb_aqi : null;
+            const color = categoryColor(obs ? obs.cpcb_category : '');
+            const marker = L.circleMarker([loc.latitude, loc.longitude], {
+                radius: loc.slug === selectedCity ? 12 : 9,
+                color: '#ffffff',
+                weight: loc.slug === selectedCity ? 3 : 1.5,
+                fillColor: color,
+                fillOpacity: 0.92,
+            }).addTo(leafletMap);
+
+            marker.bindPopup(
+                `<strong>${escapeHtml(loc.city)}</strong><br>` +
+                    `CPCB AQI: <strong>${aqi != null ? aqi : 'N/A'}</strong> (${escapeHtml(obs ? obs.cpcb_category : 'No Data')})<br>` +
+                    `PM2.5: ${obs && obs.pm25 != null ? obs.pm25.toFixed(1) : '--'} µg/m³`
+            );
+            marker.on('click', () => selectCity(loc.slug, true));
+            mapMarkers.push(marker);
+        }
+        if (leafletMap) leafletMap.invalidateSize(false);
+    }
+
     async function loadMapAndComparison() {
+        ensureLeafletMap();
         try {
             const latestList = await fetchJson(`/api/v1/observations/latest?include_demo=${includeDemo}`);
             const latestBySlug = {};
@@ -505,37 +658,7 @@
                 btn.innerHTML = `<span class="pill-dot" style="background:${dotColor}" aria-hidden="true"></span><span>${escapeHtml(cityName)}</span>${aqiVal !== null ? ` <span class="muted" style="font-size:0.74rem;">${aqiVal}</span>` : ''}`;
             });
 
-            if (typeof L !== 'undefined' && document.getElementById('aqMap')) {
-                if (!leafletMap) {
-                    leafletMap = L.map('aqMap').setView([25.0, 40.0], 2);
-                    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                        attribution: '&copy; OpenStreetMap contributors',
-                        maxZoom: 18,
-                    }).addTo(leafletMap);
-                }
-                mapMarkers.forEach((m) => m.remove());
-                mapMarkers = [];
-                for (const loc of allLocations) {
-                    const obs = latestBySlug[loc.slug];
-                    const aqi = obs && obs.cpcb_aqi != null ? obs.cpcb_aqi : null;
-                    const color = categoryColor(obs ? obs.cpcb_category : '');
-                    const marker = L.circleMarker([loc.latitude, loc.longitude], {
-                        radius: loc.slug === selectedCity ? 12 : 9,
-                        color: '#ffffff',
-                        weight: loc.slug === selectedCity ? 3 : 1.5,
-                        fillColor: color,
-                        fillOpacity: 0.9,
-                    }).addTo(leafletMap);
-
-                    marker.bindPopup(
-                        `<strong>${escapeHtml(loc.city)}</strong><br>` +
-                            `CPCB AQI: <strong>${aqi != null ? aqi : 'N/A'}</strong> (${escapeHtml(obs ? obs.cpcb_category : 'No Data')})<br>` +
-                            `PM2.5: ${obs && obs.pm25 != null ? obs.pm25.toFixed(1) : '--'} µg/m³`
-                    );
-                    marker.on('click', () => selectCity(loc.slug, true));
-                    mapMarkers.push(marker);
-                }
-            }
+            renderMapMarkers(latestBySlug);
 
             const checked = Array.from(document.querySelectorAll('.compare-city-cb:checked')).map((el) => el.value);
             const slugs = checked.length ? checked : allLocations.slice(0, 5).map((l) => l.slug);
@@ -900,9 +1023,23 @@
             });
         });
 
-        await loadCityBundle();
-        await loadMapAndComparison();
-        await loadUserAlerts();
+        document.querySelectorAll('.jump-pill[href="#sec-trends"]').forEach((el) => {
+            el.addEventListener('click', () => {
+                setTimeout(() => {
+                    if (leafletMap) leafletMap.invalidateSize(false);
+                }, 180);
+            });
+        });
+
+        ensureLeafletMap();
+        if (allLocations.length) {
+            renderMapMarkers({});
+        }
+        await Promise.allSettled([
+            loadCityBundle(),
+            loadMapAndComparison(),
+            loadUserAlerts(),
+        ]);
         connectSSE();
     }
 

@@ -144,6 +144,10 @@ def test_e2e_dashboard_theme_assistant_alerts_and_classifier(live_server, settin
         page.goto(f'{live_server.url}/', wait_until='domcontentloaded')
         page.wait_for_function("document.getElementById('heroAqiScore').textContent.trim() === '253'")
         assert page.locator('.page-backdrop-photo').is_visible()
+        assert page.locator('#aqMap.leaflet-container').is_visible()
+        assert page.locator('#aqMap .leaflet-pane').count() >= 1
+        assert page.locator('#aqMap .leaflet-interactive').count() >= 2
+        assert page.locator('#aqMap').bounding_box()['height'] >= 300
         assert page.locator('#takeawayOutdoor').inner_text().strip() != '--'
         assert 'Delhi, India' in page.locator('#heroCityTitle').inner_text()
         assert 'Current AQI (t)' in page.locator('#shapDriversList').inner_text()

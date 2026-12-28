@@ -48,6 +48,11 @@ CSRF_TRUSTED_ORIGINS = [
     if origin.strip()
 ]
 
+SECURE_REFERRER_POLICY = os.getenv(
+    'SECURE_REFERRER_POLICY',
+    'strict-origin-when-cross-origin',
+)
+
 if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
     SESSION_COOKIE_SECURE = _env_bool('SESSION_COOKIE_SECURE', default=True)

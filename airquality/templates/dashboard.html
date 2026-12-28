@@ -4,7 +4,7 @@
 {% block title %}AirPulse AI | Live CPCB AQI &amp; 24h Forecast Dashboard{% endblock %}
 
 {% block extra_head %}
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link rel="stylesheet" href="{% static 'airquality/vendor/leaflet/leaflet.css' %}" />
 {% endblock %}
 
 {% block nav_status %}
@@ -218,7 +218,7 @@
     <article class="panel-card">
         <div class="section-header">
             <h2 class="section-title"><span class="icon-badge icon-sky"><i class="fa-solid fa-map-location-dot" aria-hidden="true"></i></span> Monitoring Map</h2>
-            <span class="muted">Click any city marker to switch view</span>
+            <span id="mapStatusNote" class="muted">Click any city marker to switch view</span>
         </div>
         <div id="aqMap" class="map-box" role="region" aria-label="Interactive air quality monitoring map"></div>
     </article>
@@ -378,6 +378,6 @@
     };
 </script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="{% static 'airquality/vendor/leaflet/leaflet.js' %}"></script>
 <script src="{% static 'airquality/js/dashboard.js' %}"></script>
 {% endblock %}
