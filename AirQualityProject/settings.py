@@ -151,6 +151,36 @@ OPENAQ_API_KEY = os.getenv('OPENAQ_API_KEY', '').strip()
 SENSOR_INGEST_TOKEN = os.getenv('SENSOR_INGEST_TOKEN', '').strip()
 
 
+# Cache, Rate Limiting & API Auth
+
+REDIS_URL = os.getenv('REDIS_URL', '').strip()
+if REDIS_URL:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.redis.RedisCache',
+            'LOCATION': REDIS_URL,
+            'KEY_PREFIX': 'airquality',
+        }
+    }
+else:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+            'LOCATION': 'airquality-local-cache',
+        }
+    }
+
+RATE_LIMIT_ENABLED = _env_bool('RATE_LIMIT_ENABLED', default=True)
+RATE_LIMITS = {
+    'health': int(os.getenv('RL_HEALTH_PER_MIN', '120')),
+    'public_read': int(os.getenv('RL_PUBLIC_READ_PER_MIN', '60')),
+    'auth': int(os.getenv('RL_AUTH_PER_MIN', '20')),
+    'write_ops': int(os.getenv('RL_WRITE_OPS_PER_MIN', '30')),
+}
+JWT_ACCESS_MINUTES = int(os.getenv('JWT_ACCESS_MINUTES', '60'))
+JWT_REFRESH_DAYS = int(os.getenv('JWT_REFRESH_DAYS', '7'))
+
+
 # Logging
 
 LOGGING = {

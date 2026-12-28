@@ -161,6 +161,8 @@ class IngestionPipeline:
                 update_fields=self.UPDATE_FIELDS,
             )
 
+        self._after_persist_notify(unique_records)
+
         if run:
             run.records_fetched += len(raw_records)
             run.records_inserted += inserted
@@ -184,6 +186,60 @@ class IngestionPipeline:
             'duplicates_skipped': duplicates_skipped,
             'rejected': rejected,
         }
+
+    def _after_persist_notify(self, unique_records: list[ValidatedObservation]) -> None:
+        """Invalidate read caches, evaluate alert rules, and broadcast newest non-demo readings."""
+        from airquality.api.alerts import evaluate_alerts_for_observations
+        from airquality.api.cache import bump_cache_version
+        from airquality.api.stream import live_broker, serialize_observation
+
+        bump_cache_version()
+
+        real_records = [r for r in unique_records if not r.is_forecast and not r.is_demo]
+        if not real_records:
+            return
+
+        # Fetch stored rows (with location preloaded) for the latest observation per location,
+        # plus recent points when batch is small (e.g. live poll or sensor push).
+        loc_ids = {r.location_id for r in real_records}
+        min_dt = min(r.observed_at for r in real_records)
+        max_dt = max(r.observed_at for r in real_records)
+
+        if len(real_records) <= 48:
+            persisted = list(
+                AirQualityObservation.objects.select_related('location')
+                .filter(
+                    location_id__in=loc_ids,
+                    observed_at__gte=min_dt,
+                    observed_at__lte=max_dt,
+                    is_forecast=False,
+                    is_demo=False,
+                )
+                .order_by('observed_at')
+            )
+            evaluate_alerts_for_observations(persisted)
+        else:
+            # For large historical backfills, evaluate alerts only on the newest 24h window.
+            recent_cutoff = max_dt.timestamp() - 86400
+            persisted = list(
+                AirQualityObservation.objects.select_related('location')
+                .filter(
+                    location_id__in=loc_ids,
+                    observed_at__gte=datetime.fromtimestamp(recent_cutoff, tz=timezone.utc),
+                    observed_at__lte=max_dt,
+                    is_forecast=False,
+                    is_demo=False,
+                )
+                .order_by('observed_at')
+            )
+            evaluate_alerts_for_observations(persisted)
+
+        # Publish the newest persisted non-forecast observation per location to SSE listeners.
+        latest_by_loc: dict[int, AirQualityObservation] = {}
+        for obs in persisted:
+            latest_by_loc[obs.location_id] = obs
+        for obs in latest_by_loc.values():
+            live_broker.publish('observation', serialize_observation(obs))
 
     def poll_open_meteo(
         self,

@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 
 
@@ -173,3 +174,94 @@ class IngestionRun(models.Model):
 
     def __str__(self) -> str:
         return f'{self.source}/{self.job_type} [{self.status}] @ {self.started_at}'
+
+
+class APIKey(models.Model):
+    """Hashed API keys for programmatic and personal sensor clients (plaintext never stored)."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='api_keys',
+    )
+    name = models.CharField(max_length=80)
+    prefix = models.CharField(max_length=16, db_index=True)
+    key_hash = models.CharField(max_length=64, unique=True)
+    is_active = models.BooleanField(default=True, db_index=True)
+    last_used_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self) -> str:
+        return f'{self.name} ({self.prefix}...)'
+
+
+class AlertRule(models.Model):
+    """User-defined threshold rule evaluated against incoming real observations."""
+
+    METRIC_CHOICES = [
+        ('cpcb_aqi', 'CPCB AQI'),
+        ('pm25', 'PM2.5 (ug/m3)'),
+        ('pm10', 'PM10 (ug/m3)'),
+        ('no2', 'NO2 (ug/m3)'),
+        ('so2', 'SO2 (ug/m3)'),
+        ('o3', 'O3 (ug/m3)'),
+    ]
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='alert_rules',
+    )
+    location = models.ForeignKey(
+        MonitoringLocation,
+        on_delete=models.CASCADE,
+        related_name='alert_rules',
+    )
+    metric = models.CharField(max_length=16, choices=METRIC_CHOICES, default='cpcb_aqi')
+    threshold = models.FloatField()
+    is_active = models.BooleanField(default=True, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self) -> str:
+        return f'{self.user} | {self.location.slug} {self.metric} >= {self.threshold}'
+
+
+class AlertEvent(models.Model):
+    """Triggered alert record (avoids direct FK to TimescaleDB hypertable for partitioning compatibility)."""
+
+    rule = models.ForeignKey(
+        AlertRule,
+        on_delete=models.CASCADE,
+        related_name='events',
+    )
+    location = models.ForeignKey(
+        MonitoringLocation,
+        on_delete=models.CASCADE,
+        related_name='alert_events',
+    )
+    observation_id_ref = models.BigIntegerField(null=True, blank=True)
+    observed_at = models.DateTimeField(db_index=True)
+    metric = models.CharField(max_length=16)
+    observed_value = models.FloatField()
+    threshold = models.FloatField()
+    message = models.CharField(max_length=255)
+    acknowledged = models.BooleanField(default=False, db_index=True)
+    triggered_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ['-triggered_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['rule', 'observed_at'],
+                name='uq_alert_rule_observed_at',
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.message

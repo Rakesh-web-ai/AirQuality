@@ -1,6 +1,13 @@
 from django.contrib import admin
 
-from .models import AirQualityObservation, IngestionRun, MonitoringLocation
+from .models import (
+    AirQualityObservation,
+    AlertEvent,
+    AlertRule,
+    APIKey,
+    IngestionRun,
+    MonitoringLocation,
+)
 
 
 @admin.register(MonitoringLocation)
@@ -44,3 +51,22 @@ class IngestionRunAdmin(admin.ModelAdmin):
     )
     list_filter = ('source', 'job_type', 'status')
     date_hierarchy = 'started_at'
+
+
+@admin.register(APIKey)
+class APIKeyAdmin(admin.ModelAdmin):
+    list_display = ('name', 'prefix', 'user', 'is_active', 'last_used_at', 'created_at')
+    list_filter = ('is_active',)
+    search_fields = ('name', 'prefix', 'user__username')
+
+
+@admin.register(AlertRule)
+class AlertRuleAdmin(admin.ModelAdmin):
+    list_display = ('user', 'location', 'metric', 'threshold', 'is_active', 'created_at')
+    list_filter = ('metric', 'is_active')
+
+
+@admin.register(AlertEvent)
+class AlertEventAdmin(admin.ModelAdmin):
+    list_display = ('location', 'metric', 'observed_value', 'threshold', 'acknowledged', 'triggered_at')
+    list_filter = ('metric', 'acknowledged')

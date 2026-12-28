@@ -246,4 +246,7 @@ def enrich_rolling_cpcb_aqi(
             ],
             batch_size=500,
         )
+        from airquality.api.cache import bump_cache_version
+
+        bump_cache_version()
     return len(updated_batch)

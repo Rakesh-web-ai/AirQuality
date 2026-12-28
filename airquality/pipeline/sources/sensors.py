@@ -87,7 +87,7 @@ def normalize_sensor_records(records: list[dict[str, Any]]) -> list[dict[str, An
             'wind_direction_deg': _to_float(row.get('wind_direction_deg')),
             'surface_pressure_hpa': _to_float(row.get('surface_pressure_hpa')),
             'precipitation_mm': _to_float(row.get('precipitation_mm')),
-            'raw_payload': dict(row),
+            'raw_payload': json.loads(json.dumps(dict(row), default=str)),
         }
         normalized.append(payload)
 
