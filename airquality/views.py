@@ -18,9 +18,23 @@ def _get_legacy_classifier():
     return model, scaler
 
 
+def dashboard(request):
+    """Primary responsive air quality intelligence dashboard."""
+    city = request.GET.get('city', 'delhi').strip() or 'delhi'
+    return render(
+        request,
+        'dashboard.html',
+        {
+            'active_page': 'dashboard',
+            'default_city': city,
+        },
+    )
+
+
 @login_required
 def home(request):
-    return render(request, 'home.html')
+    """Preserved area-type classification form."""
+    return render(request, 'home.html', {'active_page': 'classifier'})
 
 
 def register(request):
@@ -79,6 +93,7 @@ def predict(request):
                 request,
                 'result.html',
                 {
+                    'active_page': 'classifier',
                     'result': output,
                     'city': city,
                     'accuracies': accuracies,
@@ -86,9 +101,13 @@ def predict(request):
                 },
             )
         except Exception as exc:
-            return render(request, 'home.html', {'error': str(exc)})
+            return render(
+                request,
+                'home.html',
+                {'active_page': 'classifier', 'error': str(exc)},
+            )
 
-    return redirect('/')
+    return redirect('/classifier/')
 
 
 def custom_404(request, exception):

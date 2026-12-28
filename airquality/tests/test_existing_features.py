@@ -54,9 +54,10 @@ def test_legacy_classifier_predict_and_logout(client):
     assert bad_resp.status_code == 200
     assert b'Prediction Error' in bad_resp.content
 
-    logout_resp = client.get(reverse('logout'))
+    logout_resp = client.post(reverse('logout'))
     assert logout_resp.status_code == 302
-    assert client.get('/').status_code == 302
+    assert client.get(reverse('home')).status_code == 302
+    assert client.get(reverse('dashboard')).status_code == 200
 
 
 @pytest.mark.django_db

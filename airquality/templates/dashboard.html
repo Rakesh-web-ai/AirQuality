@@ -1,0 +1,296 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}AirPulse AI | Live CPCB AQI & 24h Forecast Dashboard{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+{% endblock %}
+
+{% block nav_status %}
+<span id="sseStatusPill" class="status-pill" aria-live="polite">
+    <span class="status-dot" aria-hidden="true"></span>
+    <span id="sseStatusText">Connecting SSE</span>
+</span>
+{% endblock %}
+
+{% block content %}
+<!-- Location & Demo Data Toolbar -->
+<section class="toolbar-card" aria-label="Location controls">
+    <div class="toolbar-row">
+        <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+            <label for="citySelect" style="font-weight:700;">Monitoring City:</label>
+            <select id="citySelect" class="field-control" style="width:auto; min-width:210px;"></select>
+            <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.86rem; cursor:pointer;">
+                <input type="checkbox" id="includeDemoToggle">
+                <span>Include Legacy Demo Data</span>
+            </label>
+        </div>
+        <div id="cityPills" class="city-pills" role="group" aria-label="Quick city selector"></div>
+    </div>
+</section>
+
+<!-- Live Hero CPCB AQI & Pollutant Breakdown -->
+<section class="grid-hero" aria-label="Current air quality summary">
+    <article class="panel-card">
+        <div class="section-header">
+            <h1 id="heroCityTitle" class="section-title" style="font-size:1.35rem;">Loading...</h1>
+            <span id="heroDemoBadge" class="demo-badge" style="display:none;">Demo Data</span>
+        </div>
+
+        <div style="display:flex; align-items:center; gap:18px; flex-wrap:wrap; margin-top:8px;">
+            <div id="heroAqiScore" class="aqi-score-lg" aria-live="polite">--</div>
+            <div>
+                <div id="heroAqiCategory" class="aqi-badge band-unknown">--</div>
+                <div class="muted" style="margin-top:6px;">CPCB IND-AQI (0–500 scale)</div>
+            </div>
+        </div>
+
+        <p id="heroMeta" class="muted" style="margin:12px 0 0;">Fetching latest telemetry...</p>
+
+        <div class="weather-strip" aria-label="Current weather conditions">
+            <span><i class="fa-solid fa-temperature-half" aria-hidden="true"></i> Temp: <strong id="wxTemp">--</strong></span>
+            <span><i class="fa-solid fa-droplet" aria-hidden="true"></i> Humidity: <strong id="wxHum">--</strong></span>
+            <span><i class="fa-solid fa-wind" aria-hidden="true"></i> Wind: <strong id="wxWind">--</strong></span>
+            <span><i class="fa-solid fa-gauge" aria-hidden="true"></i> Pressure: <strong id="wxPres">--</strong></span>
+        </div>
+    </article>
+
+    <article class="panel-card">
+        <div class="section-header">
+            <h2 class="section-title"><i class="fa-solid fa-smog" aria-hidden="true"></i> Pollutant Concentrations &amp; Sub-Indices</h2>
+        </div>
+        <div id="pollutantCards" class="pollutant-grid"></div>
+    </article>
+</section>
+
+<!-- Health Advice & Best Time To Go Outside -->
+<section class="grid-2" aria-label="Health guidance and outdoor planner">
+    <article class="panel-card">
+        <div class="section-header">
+            <h2 class="section-title"><i class="fa-solid fa-heart-pulse" aria-hidden="true"></i> CPCB Health Advisory</h2>
+        </div>
+        <p id="healthSummary" style="margin:0 0 10px; font-weight:600;">--</p>
+        <div style="display:grid; gap:8px; font-size:0.88rem;">
+            <div><strong>General Public:</strong> <span id="healthGeneral" class="muted">--</span></div>
+            <div><strong>Sensitive Groups:</strong> <span id="healthSensitive" class="muted">--</span></div>
+            <div><strong>Action:</strong> <span id="healthAction" class="muted">--</span></div>
+            <div id="healthTip" class="feed-item" style="display:none; margin-top:4px;"></div>
+        </div>
+    </article>
+
+    <article class="panel-card">
+        <div class="section-header">
+            <h2 class="section-title"><i class="fa-solid fa-person-walking" aria-hidden="true"></i> Best Time to Go Outside (Next 24h)</h2>
+        </div>
+        <div id="bestTimeContent">
+            <p class="muted">Calculating optimal outdoor windows from 24h forecasts...</p>
+        </div>
+    </article>
+</section>
+
+<!-- 24h Forecast & SHAP Feature Drivers -->
+<section class="grid-2" aria-label="24-hour forecast and explainability">
+    <article class="panel-card">
+        <div class="section-header">
+            <h2 class="section-title"><i class="fa-solid fa-chart-line" aria-hidden="true"></i> 24-Hour Ahead AQI Forecast</h2>
+            <span id="forecastModelMeta" class="muted">--</span>
+        </div>
+        <div class="chart-wrap">
+            <canvas id="forecastChart" aria-label="24-hour AQI forecast line chart" role="img"></canvas>
+        </div>
+        <p class="muted" style="margin:8px 0 0;">Click any forecast point to inspect its SHAP feature drivers.</p>
+    </article>
+
+    <article class="panel-card">
+        <div class="section-header">
+            <h2 class="section-title"><i class="fa-solid fa-magnifying-glass-chart" aria-hidden="true"></i> Prediction Drivers (SHAP)</h2>
+            <span id="shapMethodBadge" class="muted">--</span>
+        </div>
+        <div style="margin-bottom:12px;">
+            <label for="shapHourSelect" class="muted" style="display:block; margin-bottom:4px;">Select Forecast Hour:</label>
+            <select id="shapHourSelect" class="field-control"></select>
+        </div>
+        <div id="shapDriversList" class="driver-list"></div>
+    </article>
+</section>
+
+<!-- Historical Trends & Interactive Map -->
+<section class="grid-2" aria-label="Historical trends and station map">
+    <article class="panel-card">
+        <div class="section-header">
+            <h2 class="section-title"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Historical Trends</h2>
+            <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                <button type="button" class="btn-ui btn-ui-sm range-btn" data-range="24h">24h</button>
+                <button type="button" class="btn-ui btn-ui-sm range-btn active" data-range="7d">7d</button>
+                <button type="button" class="btn-ui btn-ui-sm range-btn" data-range="30d">30d</button>
+                <button type="button" class="btn-ui btn-ui-sm range-btn" data-range="90d">90d</button>
+                <label for="historyMetricSelect" class="skip-link">Select trend metric</label>
+                <select id="historyMetricSelect" class="field-control" style="width:auto; padding:5px 10px;">
+                    <option value="cpcb_aqi">CPCB AQI</option>
+                    <option value="pm25">PM2.5</option>
+                    <option value="pm10">PM10</option>
+                    <option value="no2">NO₂</option>
+                    <option value="o3">O₃</option>
+                    <option value="temperature_c">Temperature (°C)</option>
+                </select>
+            </div>
+        </div>
+        <div class="chart-wrap">
+            <canvas id="historyChart" aria-label="Historical air quality trends chart" role="img"></canvas>
+        </div>
+    </article>
+
+    <article class="panel-card">
+        <div class="section-header">
+            <h2 class="section-title"><i class="fa-solid fa-map-location-dot" aria-hidden="true"></i> Monitoring Map</h2>
+            <span class="muted">Click any city marker to switch view</span>
+        </div>
+        <div id="aqMap" class="map-box" role="region" aria-label="Interactive air quality monitoring map"></div>
+    </article>
+</section>
+
+<!-- Multi-Location Comparison -->
+<section class="panel-card" style="margin-top:18px;" aria-label="Multi-location comparison">
+    <div class="section-header">
+        <h2 class="section-title"><i class="fa-solid fa-scale-balanced" aria-hidden="true"></i> Location Comparison</h2>
+        <div id="compareCityCheckboxes" style="display:flex; flex-wrap:wrap; gap:10px;"></div>
+    </div>
+    <div class="grid-2" style="margin-top:0;">
+        <div class="chart-wrap">
+            <canvas id="compareChart" aria-label="City comparison bar chart" role="img"></canvas>
+        </div>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>City</th>
+                        <th>Latest AQI</th>
+                        <th>24h Avg</th>
+                        <th>24h Max</th>
+                        <th>PM2.5</th>
+                        <th>Temp</th>
+                        <th>Type</th>
+                    </tr>
+                </thead>
+                <tbody id="compareTableBody"></tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<!-- Model Benchmark + Drift + Anomalies + Custom Alerts -->
+<section class="grid-2" aria-label="Model benchmark, drift, and custom alerts">
+    <article class="panel-card">
+        <div class="section-header">
+            <h2 class="section-title"><i class="fa-solid fa-trophy" aria-hidden="true"></i> Forecaster Benchmark &amp; Drift</h2>
+        </div>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Model</th>
+                        <th>MAE</th>
+                        <th>RMSE</th>
+                        <th>24h MAE</th>
+                        <th>24h RMSE</th>
+                    </tr>
+                </thead>
+                <tbody id="modelComparisonBody"></tbody>
+            </table>
+        </div>
+        <div id="driftStatusSummary" class="feed-item" style="margin-top:12px;"></div>
+        <h3 style="margin:14px 0 8px; font-size:0.95rem;">Recent Anomalies</h3>
+        <div id="anomaliesFeed" class="feed-list"></div>
+    </article>
+
+    <article class="panel-card">
+        <div class="section-header">
+            <h2 class="section-title"><i class="fa-solid fa-bell" aria-hidden="true"></i> Custom Alerts</h2>
+        </div>
+        {% if request.user.is_authenticated %}
+            <form id="alertRuleForm" style="display:grid; grid-template-columns:1fr 1fr 110px auto; gap:8px; margin-bottom:12px;">
+                <div>
+                    <label for="alertLocationSelect" class="muted">City</label>
+                    <select id="alertLocationSelect" class="field-control"></select>
+                </div>
+                <div>
+                    <label for="alertMetricSelect" class="muted">Metric</label>
+                    <select id="alertMetricSelect" class="field-control">
+                        <option value="cpcb_aqi">CPCB AQI</option>
+                        <option value="pm25">PM2.5</option>
+                        <option value="pm10">PM10</option>
+                        <option value="no2">NO₂</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="alertThresholdInput" class="muted">Threshold</label>
+                    <input id="alertThresholdInput" type="number" step="any" min="1" value="200" class="field-control" required>
+                </div>
+                <div style="align-self:end;">
+                    <button type="submit" class="btn-ui btn-ui-primary">Add Rule</button>
+                </div>
+            </form>
+            <div id="alertFormMsg" class="muted" style="margin-bottom:8px;"></div>
+            <h3 style="margin:8px 0; font-size:0.92rem;">Active Rules</h3>
+            <div id="alertRulesList" class="feed-list" style="max-height:130px; margin-bottom:10px;"></div>
+            <h3 style="margin:8px 0; font-size:0.92rem;">Triggered Events</h3>
+            <div id="alertEventsList" class="feed-list" style="max-height:160px;"></div>
+        {% else %}
+            <p class="muted">Sign in or register to create custom threshold rules and receive live SSE alerts.</p>
+            <div style="display:flex; gap:10px;">
+                <a href="/accounts/login/?next=/" class="btn-ui btn-ui-primary">Sign In</a>
+                <a href="/register/" class="btn-ui">Create Account</a>
+            </div>
+        {% endif %}
+    </article>
+</section>
+
+<!-- Strictly Data-Grounded AI Assistant -->
+<section class="panel-card" style="margin-top:18px;" aria-label="Stored data AI assistant">
+    <div class="section-header">
+        <h2 class="section-title"><i class="fa-solid fa-robot" aria-hidden="true"></i> Air Quality Data Assistant</h2>
+        <span class="muted">Answers strictly from stored database readings, forecasts &amp; benchmarks</span>
+    </div>
+
+    <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+        <button type="button" class="btn-ui btn-ui-sm assistant-prompt-chip" data-question="What is the current AQI in Delhi?">Current Delhi AQI</button>
+        <button type="button" class="btn-ui btn-ui-sm assistant-prompt-chip" data-question="Compare Delhi and Zurich air quality">Compare Delhi vs Zurich</button>
+        <button type="button" class="btn-ui btn-ui-sm assistant-prompt-chip" data-question="When is the best time to go outside in Mumbai?">Best time outside (Mumbai)</button>
+        <button type="button" class="btn-ui btn-ui-sm assistant-prompt-chip" data-question="Which forecasting model won and what was its RMSE?">Best ML Model &amp; RMSE</button>
+        <button type="button" class="btn-ui btn-ui-sm assistant-prompt-chip" data-question="What is the current AQI in Paris?">Untracked City (Paris)</button>
+    </div>
+
+    <form id="assistantForm" style="display:flex; gap:10px; flex-wrap:wrap;">
+        <label for="assistantQuestionInput" class="skip-link">Ask a question about stored air quality data</label>
+        <input
+            id="assistantQuestionInput"
+            type="text"
+            class="field-control"
+            style="flex:1; min-width:240px;"
+            placeholder="Ask about stored city readings, comparisons, 24h forecast, or model metrics..."
+            required
+        >
+        <button id="assistantSubmitBtn" type="submit" class="btn-ui btn-ui-primary">
+            <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
+            Ask
+        </button>
+    </form>
+
+    <div id="assistantResponse" class="assistant-answer" aria-live="polite">
+        <span class="muted">Ask any question above. If the project's stored data does not contain the answer, I will tell you explicitly.</span>
+    </div>
+</section>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    window.AIRQUALITY_CONFIG = {
+        defaultCity: "{{ default_city|default:'delhi'|escapejs }}",
+        isAuthenticated: {% if request.user.is_authenticated %}true{% else %}false{% endif %}
+    };
+</script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="{% static 'airquality/js/dashboard.js' %}"></script>
+{% endblock %}

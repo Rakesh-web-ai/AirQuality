@@ -21,9 +21,10 @@ build/
 venv/
 env/
 
-# Local SQLite databases & logs
+# Local SQLite databases, staticfiles & logs
 db.sqlite3
 db.sqlite3-*
+staticfiles/
 *.log
 logs/
 

@@ -346,3 +346,46 @@ class DriftReportOut(BaseModel):
     error_drift_ratio: float | None = None
     feature_psi: dict[str, Any]
     alerts: list[str]
+
+
+class HealthAdviceOut(BaseModel):
+    aqi: int | None = None
+    category: str
+    level: str
+    summary: str
+    general_public: str
+    sensitive_groups: str
+    recommended_action: str
+    pollutant_tip: str
+
+
+class BestTimeOut(BaseModel):
+    available: bool
+    timezone_name: str
+    reason: str | None = None
+    forecast_origin: str | None = None
+    model_version: str | None = None
+    verdict: str | None = None
+    best_hour: dict[str, Any] | None = None
+    best_3h_window: dict[str, Any] | None = None
+    avoid_hour: dict[str, Any] | None = None
+
+
+class AssistantAskIn(BaseModel):
+    question: str = Field(min_length=1, max_length=500)
+    city_slug: str | None = None
+    include_demo: bool = False
+
+
+class AssistantCitationOut(BaseModel):
+    table: str
+    location: str
+    timestamp: str
+    summary: str
+
+
+class AssistantAskOut(BaseModel):
+    answer: str
+    grounded: bool
+    citations: list[AssistantCitationOut]
+    engine: str
