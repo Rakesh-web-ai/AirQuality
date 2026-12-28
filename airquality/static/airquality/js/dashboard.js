@@ -154,6 +154,22 @@
             metaEl.textContent = `Dominant: ${obs.dominant_pollutant || 'N/A'} | ${basisLabel} | Source: ${obs.source} | ${new Date(obs.observed_at).toLocaleString()}`;
         }
 
+        const outdoorEl = document.getElementById('takeawayOutdoor');
+        if (outdoorEl) {
+            const aqi = obs && obs.cpcb_aqi != null ? Number(obs.cpcb_aqi) : null;
+            if (aqi === null) {
+                outdoorEl.textContent = '--';
+            } else if (aqi <= 100) {
+                outdoorEl.textContent = 'Great for exercise';
+            } else if (aqi <= 200) {
+                outdoorEl.textContent = 'Moderate · pace exertion';
+            } else if (aqi <= 300) {
+                outdoorEl.textContent = 'Prefer indoor workout';
+            } else {
+                outdoorEl.textContent = 'Stay indoors / N95 mask';
+            }
+        }
+
         document.getElementById('wxTemp').textContent = obs && obs.temperature_c != null ? `${obs.temperature_c.toFixed(1)} °C` : '--';
         document.getElementById('wxHum').textContent = obs && obs.humidity_pct != null ? `${obs.humidity_pct.toFixed(0)} %` : '--';
         document.getElementById('wxWind').textContent = obs && obs.wind_speed_ms != null ? `${obs.wind_speed_ms.toFixed(1)} m/s` : '--';
@@ -205,6 +221,10 @@
                 : '24-Hour Outdoor Planner';
         }
         const outBody = document.getElementById('bestTimeContent');
+        const bestWinEl = document.getElementById('takeawayBestWindow');
+        if (bestWinEl && !out.available) {
+            bestWinEl.textContent = 'Unavailable';
+        }
         if (!out.available) {
             outBody.innerHTML = `<p class="muted">${escapeHtml(out.reason || 'Forecast unavailable.')}</p>`;
             return;
@@ -212,6 +232,11 @@
         const win = out.best_3h_window;
         const bh = out.best_hour;
         const ah = out.avoid_hour;
+        if (bestWinEl) {
+            bestWinEl.textContent = win
+                ? `${win.start_local.slice(11, 16)}–${win.end_local.slice(11, 16)} (AQI ${win.avg_aqi})`
+                : '--';
+        }
         outBody.innerHTML = `
             <p style="margin:0 0 10px;"><strong>${escapeHtml(out.verdict)}</strong></p>
             <div class="grid-3">
@@ -269,16 +294,26 @@
     function renderForecastAndModels(bundle) {
         const fc = bundle.forecast;
         const hourSelect = document.getElementById('shapHourSelect');
+        const outlookEl = document.getElementById('takeawayOutlook');
         if (!fc || !fc.points || !fc.points.length) {
             currentForecastPoints = [];
             hourSelect.innerHTML = '';
             document.getElementById('forecastModelMeta').textContent = 'No active forecast model trained yet.';
+            if (outlookEl) outlookEl.textContent = 'Unavailable';
             if (forecastChart) forecastChart.destroy();
             renderShapDrivers(null);
             return;
         }
 
         currentForecastPoints = fc.points;
+        if (outlookEl) {
+            const vals = fc.points.map((p) => Number(p.predicted_aqi)).filter((n) => !Number.isNaN(n));
+            if (vals.length) {
+                outlookEl.textContent = `Min ${Math.round(Math.min(...vals))} · Peak ${Math.round(Math.max(...vals))}`;
+            } else {
+                outlookEl.textContent = '--';
+            }
+        }
         document.getElementById('forecastModelMeta').textContent = `Active: ${fc.model_version} (${fc.model_family})`;
 
         hourSelect.innerHTML = fc.points
@@ -461,6 +496,15 @@
             const latestBySlug = {};
             for (const o of latestList) latestBySlug[o.location_slug] = o;
 
+            document.querySelectorAll('#cityPills .city-pill-btn').forEach((btn) => {
+                const obs = latestBySlug[btn.dataset.slug];
+                const loc = allLocations.find((l) => l.slug === btn.dataset.slug);
+                const cityName = loc ? loc.city : btn.dataset.slug;
+                const dotColor = categoryColor(obs ? obs.cpcb_category : '');
+                const aqiVal = obs && obs.cpcb_aqi != null ? Math.round(Number(obs.cpcb_aqi)) : null;
+                btn.innerHTML = `<span class="pill-dot" style="background:${dotColor}" aria-hidden="true"></span><span>${escapeHtml(cityName)}</span>${aqiVal !== null ? ` <span class="muted" style="font-size:0.74rem;">${aqiVal}</span>` : ''}`;
+            });
+
             if (typeof L !== 'undefined' && document.getElementById('aqMap')) {
                 if (!leafletMap) {
                     leafletMap = L.map('aqMap').setView([25.0, 40.0], 2);
@@ -488,7 +532,7 @@
                             `CPCB AQI: <strong>${aqi != null ? aqi : 'N/A'}</strong> (${escapeHtml(obs ? obs.cpcb_category : 'No Data')})<br>` +
                             `PM2.5: ${obs && obs.pm25 != null ? obs.pm25.toFixed(1) : '--'} µg/m³`
                     );
-                    marker.on('click', () => selectCity(loc.slug));
+                    marker.on('click', () => selectCity(loc.slug, true));
                     mapMarkers.push(marker);
                 }
             }
@@ -563,7 +607,7 @@
         }
     }
 
-    async function selectCity(slug) {
+    async function selectCity(slug, notify) {
         selectedCity = slug;
         const select = document.getElementById('citySelect');
         if (select) select.value = slug;
@@ -572,8 +616,12 @@
         });
         await loadCityBundle();
         await loadMapAndComparison();
+        if (notify && typeof window.showUiToast === 'function') {
+            const loc = allLocations.find((l) => l.slug === slug);
+            window.showUiToast(`Loaded telemetry for ${loc ? loc.city : slug}`);
+        }
     }
-    window.__selectAirCity = selectCity;
+    window.__selectAirCity = (slug) => selectCity(slug, true);
 
     async function loadUserAlerts() {
         if (!cfg.isAuthenticated) return;
@@ -629,6 +677,7 @@
             headers: { 'X-CSRFToken': getCookie('csrftoken') },
         });
         await loadUserAlerts();
+        if (typeof window.showUiToast === 'function') window.showUiToast('Alert rule removed.');
     };
 
     window.__ackAlertEvent = async function (eventId) {
@@ -637,6 +686,7 @@
             headers: { 'X-CSRFToken': getCookie('csrftoken') },
         });
         await loadUserAlerts();
+        if (typeof window.showUiToast === 'function') window.showUiToast('Alert event acknowledged.');
     };
 
     function connectSSE() {
@@ -738,11 +788,11 @@
             pills.innerHTML = allLocations
                 .map(
                     (l) =>
-                        `<button type="button" class="btn-ui btn-ui-sm city-pill-btn ${l.slug === selectedCity ? 'active' : ''}" data-slug="${escapeHtml(l.slug)}">${escapeHtml(l.city)}</button>`
+                        `<button type="button" class="btn-ui btn-ui-sm city-pill-btn ${l.slug === selectedCity ? 'active' : ''}" data-slug="${escapeHtml(l.slug)}"><span class="pill-dot" aria-hidden="true"></span><span>${escapeHtml(l.city)}</span></button>`
                 )
                 .join('');
             pills.querySelectorAll('.city-pill-btn').forEach((btn) => {
-                btn.addEventListener('click', () => selectCity(btn.dataset.slug));
+                btn.addEventListener('click', () => selectCity(btn.dataset.slug, true));
             });
 
             const defaults = new Set(['delhi', 'mumbai', 'bengaluru', 'beijing', 'zurich']);
@@ -768,7 +818,16 @@
             }
         }
 
-        select.addEventListener('change', () => selectCity(select.value));
+        select.addEventListener('change', () => selectCity(select.value, true));
+
+        const legendBtn = document.getElementById('toggleLegendBtn');
+        const legendBar = document.getElementById('aqiLegendBar');
+        if (legendBtn && legendBar) {
+            legendBtn.addEventListener('click', () => {
+                const open = legendBar.classList.toggle('open');
+                legendBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+            });
+        }
 
         document.getElementById('includeDemoToggle').addEventListener('change', async (e) => {
             includeDemo = Boolean(e.target.checked);
@@ -818,6 +877,9 @@
                     });
                     errBox.textContent = 'Alert rule saved.';
                     await loadUserAlerts();
+                    if (typeof window.showUiToast === 'function') {
+                        window.showUiToast('Custom alert rule saved.');
+                    }
                 } catch (err) {
                     errBox.textContent = err.message;
                 }

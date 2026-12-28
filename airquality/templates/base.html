@@ -28,6 +28,12 @@
 <body class="{% block body_class %}{% endblock %}">
     <a href="#main-content" class="skip-link">Skip to main content</a>
 
+    {% block page_background %}
+    <img src="{% static 'airquality/images/login-bg.jpg' %}" alt="" class="page-backdrop-photo" aria-hidden="true">
+    <div class="page-backdrop-scrim" aria-hidden="true"></div>
+    <div class="page-backdrop-glow" aria-hidden="true"></div>
+    {% endblock %}
+
     <header class="app-nav">
         <div class="nav-inner">
             <a href="/" class="brand-link">
@@ -91,6 +97,11 @@
         {% block content %}{% endblock %}
     </main>
 
+    <div id="uiToast" class="ui-toast" role="status" aria-live="polite"></div>
+    <button id="backToTopBtn" type="button" class="back-to-top-btn" aria-label="Back to top">
+        <i class="fa-solid fa-arrow-up" aria-hidden="true"></i>
+    </button>
+
     <script>
         (function () {
             var toggle = document.getElementById('mobileNavToggle');
@@ -117,6 +128,25 @@
                     syncLabel();
                 });
             }
+            var backTop = document.getElementById('backToTopBtn');
+            if (backTop) {
+                window.addEventListener('scroll', function () {
+                    backTop.classList.toggle('visible', window.scrollY > 420);
+                }, { passive: true });
+                backTop.addEventListener('click', function () {
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                });
+            }
+            window.showUiToast = function (msg) {
+                var toast = document.getElementById('uiToast');
+                if (!toast) return;
+                toast.textContent = msg;
+                toast.classList.add('visible');
+                clearTimeout(window.__uiToastTimer);
+                window.__uiToastTimer = setTimeout(function () {
+                    toast.classList.remove('visible');
+                }, 2600);
+            };
         })();
     </script>
     {% block extra_scripts %}{% endblock %}

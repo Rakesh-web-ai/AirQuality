@@ -28,10 +28,52 @@
         </div>
         <div id="cityPills" class="city-pills" role="group" aria-label="Quick city selector"></div>
     </div>
+
+    <div class="subnav-strip">
+        <nav class="jump-links" aria-label="Dashboard sections">
+            <a href="#sec-overview" class="jump-pill"><i class="fa-solid fa-gauge-high" aria-hidden="true"></i> Overview</a>
+            <a href="#sec-forecast" class="jump-pill"><i class="fa-solid fa-chart-line" aria-hidden="true"></i> 24h Forecast</a>
+            <a href="#sec-trends" class="jump-pill"><i class="fa-solid fa-map-location-dot" aria-hidden="true"></i> Trends &amp; Map</a>
+            <a href="#sec-compare" class="jump-pill"><i class="fa-solid fa-scale-balanced" aria-hidden="true"></i> Compare</a>
+            <a href="#sec-alerts" class="jump-pill"><i class="fa-solid fa-bell" aria-hidden="true"></i> Alerts &amp; ML</a>
+            <a href="#sec-assistant" class="jump-pill"><i class="fa-solid fa-robot" aria-hidden="true"></i> AI Assistant</a>
+        </nav>
+        <button type="button" id="toggleLegendBtn" class="btn-ui btn-ui-sm" aria-expanded="false" aria-controls="aqiLegendBar">
+            <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+            CPCB AQI Guide
+        </button>
+    </div>
+
+    <div id="aqiLegendBar" class="aqi-legend-bar" aria-label="CPCB AQI color reference">
+        <div class="legend-chip">
+            <strong><span class="legend-dot" style="background:#22c55e;"></span>0–50 Good</strong>
+            <span class="muted">Minimal impact</span>
+        </div>
+        <div class="legend-chip">
+            <strong><span class="legend-dot" style="background:#84cc16;"></span>51–100 Satisfactory</strong>
+            <span class="muted">Minor discomfort</span>
+        </div>
+        <div class="legend-chip">
+            <strong><span class="legend-dot" style="background:#f59e0b;"></span>101–200 Moderate</strong>
+            <span class="muted">Reduce heavy exertion</span>
+        </div>
+        <div class="legend-chip">
+            <strong><span class="legend-dot" style="background:#f97316;"></span>201–300 Poor</strong>
+            <span class="muted">Breathing discomfort</span>
+        </div>
+        <div class="legend-chip">
+            <strong><span class="legend-dot" style="background:#ef4444;"></span>301–400 Very Poor</strong>
+            <span class="muted">Limit outdoor stay</span>
+        </div>
+        <div class="legend-chip">
+            <strong><span class="legend-dot" style="background:#b91c1c;"></span>401–500 Severe</strong>
+            <span class="muted">Stay indoors / mask</span>
+        </div>
+    </div>
 </section>
 
 <!-- Live Hero CPCB AQI & Pollutant Breakdown -->
-<section class="grid-hero reveal-section reveal-delay-1" aria-label="Current air quality summary">
+<section id="sec-overview" class="grid-hero reveal-section reveal-delay-1" style="scroll-margin-top:84px;" aria-label="Current air quality summary">
     <article class="panel-card hero-kpi-card">
         <img src="{% static 'airquality/images/hero-atmosphere.jpg' %}" alt="" class="hero-bg-media" aria-hidden="true">
         <div class="hero-bg-scrim" aria-hidden="true"></div>
@@ -66,11 +108,26 @@
             <span><i class="fa-solid fa-wind" aria-hidden="true"></i> Wind: <strong id="wxWind">--</strong></span>
             <span><i class="fa-solid fa-gauge" aria-hidden="true"></i> Pressure: <strong id="wxPres">--</strong></span>
         </div>
+
+        <div class="takeaway-strip" aria-label="Quick health and schedule takeaways">
+            <div class="takeaway-box">
+                <div class="tk-label">Outdoor Activity</div>
+                <div id="takeawayOutdoor" class="tk-val">--</div>
+            </div>
+            <div class="takeaway-box">
+                <div class="tk-label">24h Forecast Range</div>
+                <div id="takeawayOutlook" class="tk-val">--</div>
+            </div>
+            <div class="takeaway-box">
+                <div class="tk-label">Cleanest 3h Window</div>
+                <div id="takeawayBestWindow" class="tk-val">--</div>
+            </div>
+        </div>
     </article>
 
     <article class="panel-card">
         <div class="section-header">
-            <h2 class="section-title"><i class="fa-solid fa-smog" aria-hidden="true"></i> Pollutant Concentrations &amp; Sub-Indices</h2>
+            <h2 class="section-title"><span class="icon-badge icon-sky"><i class="fa-solid fa-smog" aria-hidden="true"></i></span> Pollutant Concentrations &amp; Sub-Indices</h2>
         </div>
         <div id="pollutantCards" class="pollutant-grid"></div>
     </article>
@@ -80,7 +137,7 @@
 <section class="grid-2 reveal-section reveal-delay-2" aria-label="Health guidance and outdoor planner">
     <article class="panel-card">
         <div class="section-header">
-            <h2 class="section-title"><i class="fa-solid fa-heart-pulse" aria-hidden="true"></i> CPCB Health Advisory</h2>
+            <h2 class="section-title"><span class="icon-badge icon-rose"><i class="fa-solid fa-heart-pulse" aria-hidden="true"></i></span> CPCB Health Advisory</h2>
         </div>
         <p id="healthSummary" style="margin:0 0 10px; font-weight:600;">--</p>
         <div style="display:grid; gap:8px; font-size:0.88rem;">
@@ -106,23 +163,24 @@
 </section>
 
 <!-- 24h Forecast & SHAP Feature Drivers -->
-<section class="grid-2 reveal-section reveal-delay-3" aria-label="24-hour forecast and explainability">
+<section id="sec-forecast" class="grid-2 reveal-section reveal-delay-3" style="scroll-margin-top:84px;" aria-label="24-hour forecast and explainability">
     <article class="panel-card">
         <div class="section-header">
-            <h2 class="section-title"><i class="fa-solid fa-chart-line" aria-hidden="true"></i> 24-Hour Ahead AQI Forecast</h2>
+            <h2 class="section-title"><span class="icon-badge icon-sky"><i class="fa-solid fa-chart-line" aria-hidden="true"></i></span> 24-Hour Ahead AQI Forecast</h2>
             <span id="forecastModelMeta" class="muted">--</span>
         </div>
         <div class="chart-wrap">
             <canvas id="forecastChart" aria-label="24-hour AQI forecast line chart" role="img"></canvas>
         </div>
-        <p class="muted" style="margin:8px 0 0;">Click any forecast point to inspect its SHAP feature drivers.</p>
+        <p class="muted" style="margin:8px 0 0;">Click any point on the curve to see which factors drove that hour's prediction.</p>
     </article>
 
     <article class="panel-card">
         <div class="section-header">
-            <h2 class="section-title"><i class="fa-solid fa-magnifying-glass-chart" aria-hidden="true"></i> Prediction Drivers (SHAP)</h2>
+            <h2 class="section-title"><span class="icon-badge icon-violet"><i class="fa-solid fa-magnifying-glass-chart" aria-hidden="true"></i></span> Prediction Drivers (SHAP)</h2>
             <span id="shapMethodBadge" class="muted">--</span>
         </div>
+        <p class="muted" style="margin:0 0 10px;">Red bars push predicted AQI higher; green bars pull predicted AQI down.</p>
         <div style="margin-bottom:12px;">
             <label for="shapHourSelect" class="muted" style="display:block; margin-bottom:4px;">Select Forecast Hour:</label>
             <select id="shapHourSelect" class="field-control"></select>
@@ -132,10 +190,10 @@
 </section>
 
 <!-- Historical Trends & Interactive Map -->
-<section class="grid-2 reveal-section reveal-delay-4" aria-label="Historical trends and station map">
+<section id="sec-trends" class="grid-2 reveal-section reveal-delay-4" style="scroll-margin-top:84px;" aria-label="Historical trends and station map">
     <article class="panel-card">
         <div class="section-header">
-            <h2 class="section-title"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Historical Trends</h2>
+            <h2 class="section-title"><span class="icon-badge icon-emerald"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i></span> Historical Trends</h2>
             <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
                 <button type="button" class="btn-ui btn-ui-sm range-btn" data-range="24h">24h</button>
                 <button type="button" class="btn-ui btn-ui-sm range-btn active" data-range="7d">7d</button>
@@ -159,7 +217,7 @@
 
     <article class="panel-card">
         <div class="section-header">
-            <h2 class="section-title"><i class="fa-solid fa-map-location-dot" aria-hidden="true"></i> Monitoring Map</h2>
+            <h2 class="section-title"><span class="icon-badge icon-sky"><i class="fa-solid fa-map-location-dot" aria-hidden="true"></i></span> Monitoring Map</h2>
             <span class="muted">Click any city marker to switch view</span>
         </div>
         <div id="aqMap" class="map-box" role="region" aria-label="Interactive air quality monitoring map"></div>
@@ -167,9 +225,9 @@
 </section>
 
 <!-- Multi-Location Comparison -->
-<section class="panel-card reveal-section" style="margin-top:18px;" aria-label="Multi-location comparison">
+<section id="sec-compare" class="panel-card reveal-section" style="margin-top:18px; scroll-margin-top:84px;" aria-label="Multi-location comparison">
     <div class="section-header">
-        <h2 class="section-title"><i class="fa-solid fa-scale-balanced" aria-hidden="true"></i> Location Comparison</h2>
+        <h2 class="section-title"><span class="icon-badge icon-amber"><i class="fa-solid fa-scale-balanced" aria-hidden="true"></i></span> Location Comparison</h2>
         <div id="compareCityCheckboxes" style="display:flex; flex-wrap:wrap; gap:10px;"></div>
     </div>
     <div class="grid-2" style="margin-top:0;">
@@ -196,10 +254,11 @@
 </section>
 
 <!-- Model Benchmark + Drift + Anomalies + Custom Alerts -->
-<section class="grid-2 reveal-section" aria-label="Model benchmark, drift, and custom alerts">
+<section id="sec-alerts" class="grid-2 reveal-section" style="scroll-margin-top:84px;" aria-label="Model benchmark, drift, and custom alerts">
     <article class="panel-card">
         <div class="section-header">
-            <h2 class="section-title"><i class="fa-solid fa-trophy" aria-hidden="true"></i> Forecaster Benchmark &amp; Drift</h2>
+            <h2 class="section-title"><span class="icon-badge icon-amber"><i class="fa-solid fa-trophy" aria-hidden="true"></i></span> Forecaster Benchmark &amp; Drift</h2>
+            <span class="muted">Lower error wins</span>
         </div>
         <div class="table-wrap">
             <table class="data-table">
@@ -222,7 +281,7 @@
 
     <article class="panel-card">
         <div class="section-header">
-            <h2 class="section-title"><i class="fa-solid fa-bell" aria-hidden="true"></i> Custom Alerts</h2>
+            <h2 class="section-title"><span class="icon-badge icon-rose"><i class="fa-solid fa-bell" aria-hidden="true"></i></span> Custom Alerts</h2>
         </div>
         {% if request.user.is_authenticated %}
             <form id="alertRuleForm" class="alert-rule-form">
@@ -270,7 +329,7 @@
 </section>
 
 <!-- Strictly Data-Grounded AI Assistant -->
-<section class="panel-card reveal-section" style="margin-top:18px;" aria-label="Stored data AI assistant">
+<section id="sec-assistant" class="panel-card reveal-section" style="margin-top:18px; scroll-margin-top:84px;" aria-label="Stored data AI assistant">
     <div class="section-header">
         <div style="display:flex; align-items:center; gap:12px;">
             <img src="{% static 'airquality/images/sensor-station.jpg' %}" alt="AirPulse monitoring sensor assistant avatar" class="assistant-avatar">

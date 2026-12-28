@@ -140,11 +140,18 @@ def test_e2e_dashboard_theme_assistant_alerts_and_classifier(live_server, settin
         context = browser.new_context(viewport={'width': 1280, 'height': 900})
         page = context.new_page()
 
-        # 1. Load public dashboard and verify live data + SHAP drivers.
+        # 1. Load public dashboard and verify live data, realistic backdrop, CPCB legend, & SHAP drivers.
         page.goto(f'{live_server.url}/', wait_until='domcontentloaded')
         page.wait_for_function("document.getElementById('heroAqiScore').textContent.trim() === '253'")
+        assert page.locator('.page-backdrop-photo').is_visible()
+        assert page.locator('#takeawayOutdoor').inner_text().strip() != '--'
         assert 'Delhi, India' in page.locator('#heroCityTitle').inner_text()
         assert 'Current AQI (t)' in page.locator('#shapDriversList').inner_text()
+
+        page.click('#toggleLegendBtn')
+        assert page.locator('#aqiLegendBar.open').is_visible()
+        page.click('#toggleLegendBtn')
+        assert not page.locator('#aqiLegendBar.open').is_visible()
 
         # 2. Toggle theme cleanly between dark and light modes.
         initial_theme = page.evaluate("document.documentElement.getAttribute('data-theme')")
@@ -189,6 +196,9 @@ def test_e2e_dashboard_theme_assistant_alerts_and_classifier(live_server, settin
         page.wait_for_function("document.getElementById('alertRulesList').textContent.includes('180')")
 
         page.goto(f'{live_server.url}/classifier/', wait_until='domcontentloaded')
+        assert page.locator('.page-backdrop-photo').is_visible()
+        page.click('#presetIndustrialBtn')
+        assert page.input_value('#id_city') == 'Delhi'
         page.fill('#id_city', 'Delhi')
         page.fill('#id_co', '950')
         page.fill('#id_no2', '65')

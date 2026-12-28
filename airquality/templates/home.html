@@ -31,6 +31,21 @@
     </div>
     {% endif %}
 
+    <div class="subnav-strip" style="margin-top:14px;">
+        <span class="muted" style="font-weight:600;">Quick Sample Profiles:</span>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" id="presetIndustrialBtn" class="btn-ui btn-ui-sm">
+                <i class="fa-solid fa-industry" aria-hidden="true"></i>
+                Try Delhi Industrial Sample
+            </button>
+            <button type="button" id="presetResidentialBtn" class="btn-ui btn-ui-sm">
+                <i class="fa-solid fa-house" aria-hidden="true"></i>
+                Try Zurich Residential Sample
+            </button>
+            <button type="button" id="presetClearBtn" class="btn-ui btn-ui-sm">Clear</button>
+        </div>
+    </div>
+
     <form method="POST" action="/predict/" style="margin-top:16px;">
         {% csrf_token %}
         <div class="grid-2" style="margin-top:0;">
@@ -73,4 +88,42 @@
         </div>
     </form>
 </section>
+
+<script>
+(function () {
+    function fillProfile(p) {
+        document.getElementById('id_city').value = p.city;
+        document.getElementById('id_co').value = p.co;
+        document.getElementById('id_no2').value = p.no2;
+        document.getElementById('id_so2').value = p.so2;
+        document.getElementById('id_o3').value = p.o3;
+        document.getElementById('id_pm25').value = p.pm25;
+        document.getElementById('id_pm10').value = p.pm10;
+        if (typeof window.showUiToast === 'function') {
+            window.showUiToast(p.label);
+        }
+    }
+    var indBtn = document.getElementById('presetIndustrialBtn');
+    var resBtn = document.getElementById('presetResidentialBtn');
+    var clrBtn = document.getElementById('presetClearBtn');
+    if (indBtn) {
+        indBtn.addEventListener('click', function () {
+            fillProfile({ city: 'Delhi', co: 1250, no2: 88, so2: 46, o3: 32, pm25: 165, pm10: 285, label: 'Loaded Industrial sample (Delhi)' });
+        });
+    }
+    if (resBtn) {
+        resBtn.addEventListener('click', function () {
+            fillProfile({ city: 'Zurich', co: 180, no2: 14, so2: 4, o3: 42, pm25: 8.5, pm10: 16, label: 'Loaded Residential sample (Zurich)' });
+        });
+    }
+    if (clrBtn) {
+        clrBtn.addEventListener('click', function () {
+            ['id_city', 'id_co', 'id_no2', 'id_so2', 'id_o3', 'id_pm25', 'id_pm10'].forEach(function (id) {
+                var el = document.getElementById(id);
+                if (el) el.value = '';
+            });
+        });
+    }
+})();
+</script>
 {% endblock %}
