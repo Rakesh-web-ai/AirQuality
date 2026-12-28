@@ -4,8 +4,12 @@ from .models import (
     AirQualityObservation,
     AlertEvent,
     AlertRule,
+    AnomalyEvent,
     APIKey,
+    AQIForecast,
+    DriftReport,
     IngestionRun,
+    ModelVersion,
     MonitoringLocation,
 )
 
@@ -70,3 +74,27 @@ class AlertRuleAdmin(admin.ModelAdmin):
 class AlertEventAdmin(admin.ModelAdmin):
     list_display = ('location', 'metric', 'observed_value', 'threshold', 'acknowledged', 'triggered_at')
     list_filter = ('metric', 'acknowledged')
+
+
+@admin.register(ModelVersion)
+class ModelVersionAdmin(admin.ModelAdmin):
+    list_display = ('version_tag', 'model_family', 'is_active', 'is_winner', 'mae', 'rmse', 'mae_24h', 'rmse_24h', 'created_at')
+    list_filter = ('model_family', 'is_active', 'is_winner')
+
+
+@admin.register(AQIForecast)
+class AQIForecastAdmin(admin.ModelAdmin):
+    list_display = ('location', 'model_version', 'forecast_origin', 'horizon_hours', 'predicted_aqi', 'predicted_category')
+    list_filter = ('model_version', 'predicted_category')
+
+
+@admin.register(AnomalyEvent)
+class AnomalyEventAdmin(admin.ModelAdmin):
+    list_display = ('location', 'observed_at', 'detector', 'metric', 'observed_value', 'severity', 'acknowledged')
+    list_filter = ('detector', 'severity', 'acknowledged', 'is_demo')
+
+
+@admin.register(DriftReport)
+class DriftReportAdmin(admin.ModelAdmin):
+    list_display = ('model_version', 'checked_at', 'overall_status', 'target_psi', 'baseline_test_rmse', 'prediction_rmse_recent')
+    list_filter = ('overall_status',)

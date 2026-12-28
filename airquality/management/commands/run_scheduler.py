@@ -6,13 +6,16 @@ from apscheduler.schedulers.blocking import BlockingScheduler
 from django.conf import settings
 from django.core.management.base import BaseCommand
 
+from airquality.ml.anomaly import detect_anomalies
+from airquality.ml.train import generate_forecasts_for_active_model
+from airquality.models import ModelVersion
 from airquality.pipeline.ingest import IngestionPipeline
 
 logger = logging.getLogger('airquality.scheduler')
 
 
 def run_scheduled_poll() -> None:
-    """Execute one scheduled Open-Meteo poll cycle."""
+    """Execute one scheduled Open-Meteo poll cycle and refresh active ML forecasts/anomalies."""
     pipeline = IngestionPipeline()
     run = pipeline.poll_open_meteo(past_days=2, forecast_days=2)
     logger.info(
@@ -22,6 +25,10 @@ def run_scheduled_poll() -> None:
         run.records_updated,
         run.gaps_detected,
     )
+    if ModelVersion.objects.filter(is_active=True).exists():
+        fc_count = generate_forecasts_for_active_model()
+        anomalies = detect_anomalies(lookback_hours=48)
+        logger.info('ML refresh complete: forecasts=%s anomalies=%s', fc_count, len(anomalies))
 
 
 class Command(BaseCommand):

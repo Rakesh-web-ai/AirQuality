@@ -250,3 +250,99 @@ class IngestionRunOut(BaseModel):
     gaps_detected: int
     error_summary: str
     metadata: dict[str, Any]
+
+
+class FeatureDriverOut(BaseModel):
+    feature: str
+    label: str
+    value: float
+    contribution: float
+    direction: Literal['up', 'down', 'neutral']
+
+
+class ModelCandidateSummaryOut(BaseModel):
+    model_family: str
+    label: str
+    mae: float
+    rmse: float
+    mae_24h: float
+    rmse_24h: float
+    val_rmse: float
+    is_winner: bool
+
+
+class ModelVersionOut(BaseModel):
+    id: int
+    version_tag: str
+    model_family: str
+    is_active: bool
+    is_winner: bool
+    train_start: datetime
+    train_end: datetime
+    val_start: datetime
+    val_end: datetime
+    test_start: datetime
+    test_end: datetime
+    train_rows: int
+    val_rows: int
+    test_rows: int
+    mae: float
+    rmse: float
+    mae_24h: float
+    rmse_24h: float
+    comparison_summary: list[ModelCandidateSummaryOut]
+    training_config: dict[str, Any]
+    created_at: datetime
+
+
+class ForecastPointOut(BaseModel):
+    horizon_hours: int
+    target_at: datetime
+    predicted_aqi: float
+    predicted_category: str
+    lower_bound: float | None = None
+    upper_bound: float | None = None
+    explanation_method: str
+    feature_drivers: list[FeatureDriverOut]
+
+
+class LocationForecastOut(BaseModel):
+    location: LocationOut
+    model_version: str
+    model_family: str
+    forecast_origin: datetime
+    points: list[ForecastPointOut]
+
+
+class AnomalyEventOut(BaseModel):
+    id: int
+    location_slug: str
+    city: str
+    observed_at: datetime
+    detector: str
+    metric: str
+    observed_value: float
+    expected_value: float | None = None
+    anomaly_score: float
+    severity: str
+    reason: str
+    acknowledged: bool
+
+
+class DriftReportOut(BaseModel):
+    id: int
+    model_version: str
+    checked_at: datetime
+    reference_start: datetime
+    reference_end: datetime
+    current_start: datetime
+    current_end: datetime
+    sample_count: int
+    overall_status: str
+    target_psi: float
+    baseline_test_rmse: float
+    prediction_mae_recent: float | None = None
+    prediction_rmse_recent: float | None = None
+    error_drift_ratio: float | None = None
+    feature_psi: dict[str, Any]
+    alerts: list[str]

@@ -36,6 +36,7 @@ from .auth import (
     decode_jwt_token,
 )
 from .cache import cached_json_fetch
+from .ml_router import ml_router
 from .ratelimit import RateLimitExceeded, apply_rate_limit, attach_rate_limit_headers
 from .schemas import (
     APIKeyCreatedOut,
@@ -723,3 +724,4 @@ api_v1.add_router('', tools_router)
 api_v1.add_router('/sensors', sensors_router)
 api_v1.add_router('/alerts', alerts_router)
 api_v1.add_router('/pipeline', pipeline_router)
+api_v1.add_router('/ml', ml_router)

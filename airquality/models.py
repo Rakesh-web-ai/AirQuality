@@ -265,3 +265,167 @@ class AlertEvent(models.Model):
 
     def __str__(self) -> str:
         return self.message
+
+
+class ModelVersion(models.Model):
+    """Registered forecasting model version with chronological split metrics and artifacts."""
+
+    FAMILY_CHOICES = [
+        ('persistence', 'Persistence Baseline'),
+        ('lightgbm', 'LightGBM'),
+        ('lstm', 'LSTM'),
+    ]
+
+    version_tag = models.CharField(max_length=80, unique=True)
+    model_family = models.CharField(max_length=24, choices=FAMILY_CHOICES, db_index=True)
+    is_active = models.BooleanField(default=False, db_index=True)
+    is_winner = models.BooleanField(default=False)
+    artifact_path = models.CharField(max_length=255, blank=True, default='')
+    feature_names = models.JSONField(default=list, blank=True)
+
+    train_start = models.DateTimeField()
+    train_end = models.DateTimeField()
+    val_start = models.DateTimeField()
+    val_end = models.DateTimeField()
+    test_start = models.DateTimeField()
+    test_end = models.DateTimeField()
+    train_rows = models.PositiveIntegerField(default=0)
+    val_rows = models.PositiveIntegerField(default=0)
+    test_rows = models.PositiveIntegerField(default=0)
+
+    mae = models.FloatField()
+    rmse = models.FloatField()
+    mae_24h = models.FloatField()
+    rmse_24h = models.FloatField()
+    metrics_by_horizon = models.JSONField(default=dict, blank=True)
+    comparison_summary = models.JSONField(default=list, blank=True)
+    training_config = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self) -> str:
+        badge = 'ACTIVE ' if self.is_active else ''
+        return f'{badge}{self.version_tag} ({self.model_family}, RMSE={self.rmse:.2f})'
+
+
+class AQIForecast(models.Model):
+    """24-hour-ahead hourly AQI forecast with uncertainty bounds and SHAP/feature drivers."""
+
+    location = models.ForeignKey(
+        MonitoringLocation,
+        on_delete=models.CASCADE,
+        related_name='forecasts',
+    )
+    model_version = models.ForeignKey(
+        ModelVersion,
+        on_delete=models.CASCADE,
+        related_name='forecasts',
+    )
+    forecast_origin = models.DateTimeField(db_index=True)
+    target_at = models.DateTimeField(db_index=True)
+    horizon_hours = models.PositiveSmallIntegerField()
+    predicted_aqi = models.FloatField()
+    predicted_category = models.CharField(max_length=24)
+    lower_bound = models.FloatField(null=True, blank=True)
+    upper_bound = models.FloatField(null=True, blank=True)
+    explanation_method = models.CharField(max_length=32, default='tree_shap')
+    feature_drivers = models.JSONField(default=list, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['location_id', 'target_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['location', 'model_version', 'forecast_origin', 'target_at'],
+                name='uq_forecast_loc_ver_origin_target',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['location', '-forecast_origin', 'horizon_hours'], name='idx_fc_loc_origin_h'),
+        ]
+
+    def __str__(self) -> str:
+        return f'{self.location.slug} +{self.horizon_hours}h @ {self.target_at}: {self.predicted_aqi:.1f}'
+
+
+class AnomalyEvent(models.Model):
+    """Detected air quality or sensor anomaly."""
+
+    DETECTOR_CHOICES = [
+        ('robust_zscore', 'Rolling Robust Z-Score'),
+        ('isolation_forest', 'Isolation Forest'),
+        ('forecast_residual', 'Forecast Residual Spike'),
+    ]
+
+    SEVERITY_CHOICES = [
+        ('medium', 'Medium'),
+        ('high', 'High'),
+        ('critical', 'Critical'),
+    ]
+
+    location = models.ForeignKey(
+        MonitoringLocation,
+        on_delete=models.CASCADE,
+        related_name='anomalies',
+    )
+    observed_at = models.DateTimeField(db_index=True)
+    detector = models.CharField(max_length=32, choices=DETECTOR_CHOICES, db_index=True)
+    metric = models.CharField(max_length=24)
+    observed_value = models.FloatField()
+    expected_value = models.FloatField(null=True, blank=True)
+    anomaly_score = models.FloatField()
+    severity = models.CharField(max_length=16, choices=SEVERITY_CHOICES, default='medium', db_index=True)
+    reason = models.CharField(max_length=255)
+    is_demo = models.BooleanField(default=False, db_index=True)
+    acknowledged = models.BooleanField(default=False, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-observed_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['location', 'observed_at', 'detector', 'metric'],
+                name='uq_anomaly_loc_time_det_metric',
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f'{self.location.slug} {self.detector} ({self.severity}): {self.reason}'
+
+
+class DriftReport(models.Model):
+    """Data drift (PSI/KS) and realized prediction-error drift report."""
+
+    STATUS_CHOICES = [
+        ('healthy', 'Healthy'),
+        ('warning', 'Warning'),
+        ('drifted', 'Drifted'),
+    ]
+
+    model_version = models.ForeignKey(
+        ModelVersion,
+        on_delete=models.CASCADE,
+        related_name='drift_reports',
+    )
+    checked_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    reference_start = models.DateTimeField()
+    reference_end = models.DateTimeField()
+    current_start = models.DateTimeField()
+    current_end = models.DateTimeField()
+    sample_count = models.PositiveIntegerField(default=0)
+    overall_status = models.CharField(max_length=16, choices=STATUS_CHOICES, default='healthy', db_index=True)
+    feature_psi = models.JSONField(default=dict, blank=True)
+    target_psi = models.FloatField(default=0.0)
+    baseline_test_rmse = models.FloatField()
+    prediction_mae_recent = models.FloatField(null=True, blank=True)
+    prediction_rmse_recent = models.FloatField(null=True, blank=True)
+    error_drift_ratio = models.FloatField(null=True, blank=True)
+    alerts = models.JSONField(default=list, blank=True)
+
+    class Meta:
+        ordering = ['-checked_at']
+
+    def __str__(self) -> str:
+        return f'DriftReport [{self.overall_status}] for {self.model_version.version_tag}'
